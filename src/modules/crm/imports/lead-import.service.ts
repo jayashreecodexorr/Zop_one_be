@@ -1,0 +1,101 @@
+import { Injectable } from '@nestjs/common';
+import { ERROR_CODE, MESSAGES } from '@common/constants';
+import { AppException } from '@common/utils/app.exception';
+import { TenantContext } from '@middleware/tenant-context';
+import { LocationScopeService } from '../scope/location-scope.service';
+import { customerUpdate, personCheck } from './import-check.util';
+import { lookupOf, matchPeople, personOf } from './import-people.util';
+import { ImportsRepository } from './imports.repository';
+import { ROW_MESSAGE } from './imports.constants';
+import type {
+  ImportPlanner,
+  ImportRecord,
+  ImportRowCheck,
+  ImportRunOptions,
+  LeadImportScope,
+  PersonMatch,
+} from './imports.types';
+import { addLead, addToOpenLead, emptyLeadWrites } from './lead-import.util';
+import { vehicleLookup } from './lead-words.util';
+
+const knownIdsOf = (matches: PersonMatch[]): string[] =>
+  matches.flatMap((match) => (match.kind === 'known' ? [match.customer.id] : []));
+
+/**
+ * Leads. Same phone (last 10 digits) or email = the same customer, as in POST /leads. When that
+ * customer already has an open lead, the row updates it (contact details, notes) instead of adding a
+ * second lead; otherwise a new lead is created for the customer.
+ */
+@Injectable()
+export class LeadImportService implements ImportPlanner {
+  constructor(
+    private readonly importsRepository: ImportsRepository,
+    private readonly locationScope: LocationScopeService,
+    private readonly context: TenantContext,
+  ) {}
+
+  async run(records: ImportRecord[], options: ImportRunOptions): Promise<ImportRowCheck[]> {
+    const scope = await this.scope(options);
+    const outcomes = records.map(({ values }) => personOf(values));
+    const { phoneKeys, emails } = lookupOf(outcomes);
+    const known = await this.importsRepository.findCustomers(phoneKeys, emails);
+    const matches = matchPeople(outcomes, records, known);
+    const [openLeads, vehicles] = await Promise.all([
+      this.importsRepository.openLeads(knownIdsOf(matches)),
+      this.findVehicles(records),
+    ]);
+    const writes = emptyLeadWrites();
+    const checks = records.map((record, index): ImportRowCheck => {
+      const match = matches[index] ?? { kind: 'error', message: ROW_MESSAGE.NAME_MISSING };
+      if (match.kind === 'error') {
+        return personCheck(record, match, 'error');
+      }
+      if (match.kind === 'repeat') {
+        return personCheck(record, match, 'skip', ROW_MESSAGE.sameAs(match.firstRow));
+      }
+      const customer = match.kind === 'known' ? match.customer : null;
+      const openLeadId = customer ? openLeads.get(customer.id) : undefined;
+      if (customer && openLeadId) {
+        writes.customerUpdates.push(customerUpdate(match.person, customer));
+        addToOpenLead(writes, openLeadId, record.values, scope.actorId);
+        return personCheck(record, match, 'update');
+      }
+      const vehicle = vehicles.get((record.values.vehicle ?? '').toLowerCase());
+      const { person } = match;
+      addLead(
+        writes,
+        { person, customerId: customer?.id ?? null, values: record.values, vehicle },
+        scope,
+      );
+      return personCheck(record, match, 'new');
+    });
+    if (!options.isDryRun) {
+      await this.importsRepository.saveLeads(writes);
+    }
+    return checks;
+  }
+
+  /** The chosen location, or the only one of the user. A check without one uses the first. */
+  private async scope({ storeId, isDryRun }: ImportRunOptions): Promise<LeadImportScope> {
+    const allowed = await this.locationScope.allowedIds();
+    if (storeId && !allowed.includes(storeId)) {
+      throw new AppException(ERROR_CODE.FORBIDDEN, MESSAGES.DETAIL.LOCATION_NOT_ALLOWED);
+    }
+    const chosen = storeId ?? (allowed.length === 1 || isDryRun ? allowed[0] : undefined);
+    if (!chosen) {
+      throw new AppException(ERROR_CODE.VALIDATION_FAILED, MESSAGES.DETAIL.LOCATION_REQUIRED);
+    }
+    const { dealerId, user } = this.context;
+    return { dealerId, storeId: chosen, actorId: user.userId };
+  }
+
+  /** The vehicle cell is matched to the inventory by stock number or VIN; other text is kept as a name. */
+  private async findVehicles(records: ImportRecord[]) {
+    const cells = records.flatMap(({ values }) => (values.vehicle ? [values.vehicle] : []));
+    const vehicles = await this.importsRepository.findVehicles(
+      cells,
+      cells.map((cell) => cell.toUpperCase()),
+    );
+    return vehicleLookup(vehicles);
+  }
+}

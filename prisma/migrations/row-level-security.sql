@@ -1,0 +1,9 @@
+-- TODO (later): PostgreSQL Row-Level Security, the second guard for tenant isolation.
+-- Prisma does not run this file. When ready, create an empty migration with
+--   npx prisma migrate dev --create-only --name row_level_security
+-- and for every tenant table (leads, locations, memberships, ...) add:
+--
+--   ALTER TABLE leads ENABLE ROW LEVEL SECURITY;
+--   ALTER TABLE leads FORCE ROW LEVEL SECURITY;
+--   CREATE POLICY leads_tenant ON leads
+--     USING (tenant_id = current_setting('app.tenant_id')::uuid);

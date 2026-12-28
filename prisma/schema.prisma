@@ -1,0 +1,739 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RoleLevel {
+  PLATFORM
+  TENANT
+
+  @@map("role_level")
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+
+  @@map("user_status")
+}
+
+// INVITED until the invite is accepted
+/// Why a session was ended by someone else; the device is told on its next request.
+enum SessionEndReason {
+  disabled
+  role_changed
+
+  @@map("session_end_reason")
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  INACTIVE
+
+  @@map("membership_status")
+}
+
+// INVITED until the owner accepts the invite
+enum TenantStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+
+  @@map("tenant_status")
+}
+
+enum LocationStatus {
+  ACTIVE
+  INACTIVE
+
+  @@map("location_status")
+}
+
+// One account per person. password_hash stays null until the first invite is accepted.
+model User {
+  id                String     @id @default(uuid()) @db.Uuid
+  email             String     @unique
+  passwordHash      String?    @map("password_hash")
+  name              String
+  phone             String?
+  status            UserStatus @default(ACTIVE)
+  // Goes up on every password change; a link saved with an older value needs the password again.
+  credentialVersion Int        @default(0) @map("credential_version")
+  lastLoginAt       DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships    Membership[]
+  sessions       RefreshSession[]
+  passwordTokens PasswordToken[]
+  viewSessions   ViewSession[]
+  auditLogs      AuditLog[]
+  ownedLeads     Lead[]           @relation("lead_owner")
+  bdcLeads       Lead[]           @relation("lead_bdc_agent")
+  createdLeads   Lead[]           @relation("lead_created_by")
+  leadNotes      LeadNote[]
+  leadLogs       LeadLog[]
+  links          LinkedAccount[]  @relation("link_owner")
+  linkedBy       LinkedAccount[]  @relation("link_linked")
+  apiKeys        ApiKey[]
+  ledTeams       Team[]
+
+  @@map("users")
+}
+
+// tenant_id is null for system roles. The locked role of each level (Super Admin, Owner) can never
+// be edited or deleted. parent_id is the role that may give this one to new users.
+model Role {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String
+  key         String
+  level       RoleLevel
+  permissions String[]
+  parentId    String?   @map("parent_id") @db.Uuid
+  dealerId    String?   @map("dealer_id") @db.Uuid
+  isLocked    Boolean   @default(false) @map("is_locked")
+  isSystem    Boolean   @default(false) @map("is_system")
+
+  parent      Role?        @relation("role_parent", fields: [parentId], references: [id])
+  children    Role[]       @relation("role_parent")
+  tenant      Tenant?      @relation(fields: [dealerId], references: [id])
+  memberships Membership[]
+
+  @@index([dealerId, key])
+  @@index([parentId])
+  @@map("roles")
+}
+
+// A dealership. name_key is the lower-case name, cleared on delete so the name can be used again.
+// owner_name, email and phone are the dealership's contact, shown in the Master Panel.
+model Tenant {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String
+  nameKey   String?      @unique @map("name_key")
+  ownerName String       @map("owner_name")
+  email     String
+  phone     String
+  logoUrl   String?      @map("logo_url")
+  status    TenantStatus @default(INVITED)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  roles        Role[]
+  locations    Location[]
+  memberships  Membership[]
+  viewSessions ViewSession[]
+  auditLogs    AuditLog[]
+  leads        Lead[]
+  customers    Customer[]
+  vehicles     Vehicle[]
+  linkedBy     LinkedAccount[]
+  apiKeys      ApiKey[]
+  teams        Team[]
+
+  @@index([createdAt, id])
+  @@map("tenants")
+}
+
+// Shared by all dealerships. name_key is the lower-case name without extra spaces.
+model City {
+  id       String  @id @default(uuid()) @db.Uuid
+  name     String
+  nameKey  String  @unique @map("name_key")
+  province String?
+
+  locations Location[]
+
+  @@map("cities")
+}
+
+// A branch of a dealership. Only a super admin adds, edits or deactivates it.
+model Location {
+  id        String         @id @default(uuid()) @db.Uuid
+  dealerId  String         @map("dealer_id") @db.Uuid
+  name      String
+  nameKey   String         @map("name_key")
+  cityId    String         @map("city_id") @db.Uuid
+  address   String?
+  phone     String?
+  timezone  String?
+  status    LocationStatus @default(ACTIVE)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant      Tenant               @relation(fields: [dealerId], references: [id])
+  city        City                 @relation(fields: [cityId], references: [id])
+  memberships MembershipLocation[]
+  leads       Lead[]
+  vehicles    Vehicle[]
+
+  @@unique([dealerId, nameKey])
+  @@map("locations")
+}
+
+// A user in one dealership with one role; tenant_id is null for a super admin.
+// all_locations gives every location of the dealership (Owner, General Manager).
+model Membership {
+  id           String           @id @default(uuid()) @db.Uuid
+  userId       String           @map("user_id") @db.Uuid
+  dealerId     String?          @map("dealer_id") @db.Uuid
+  roleId       String           @map("role_id") @db.Uuid
+  status       MembershipStatus @default(INVITED)
+  allLocations Boolean          @default(false) @map("all_locations")
+  lastUsedAt   DateTime?        @map("last_used_at") @db.Timestamptz(3)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user        User                 @relation(fields: [userId], references: [id])
+  tenant      Tenant?              @relation(fields: [dealerId], references: [id])
+  role        Role                 @relation(fields: [roleId], references: [id])
+  locations   MembershipLocation[]
+  invitations Invitation[]
+  teams       TeamMember[]
+
+  @@unique([userId, dealerId])
+  @@index([dealerId, userId])
+  @@index([roleId])
+  @@map("memberships")
+}
+
+model MembershipLocation {
+  membershipId String @map("membership_id") @db.Uuid
+  locationId   String @map("location_id") @db.Uuid
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  location   Location   @relation(fields: [locationId], references: [id])
+
+  @@id([membershipId, locationId])
+  @@index([locationId])
+  @@map("membership_locations")
+}
+
+// One-time invite links. Only the hash of the secret is stored.
+model Invitation {
+  id           String    @id @default(uuid()) @db.Uuid
+  membershipId String    @map("membership_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt   DateTime? @map("accepted_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([membershipId])
+  @@map("invitations")
+}
+
+// Forgot password: one row per emailed OTP. Only hashes of the secrets are stored.
+model PasswordToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  otpHash      String?   @map("otp_hash")
+  otpExpiresAt DateTime? @map("otp_expires_at") @db.Timestamptz(3)
+  otpAttempts  Int       @default(0) @map("otp_attempts")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt       DateTime? @map("used_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("password_tokens")
+}
+
+// One row per device. tenant_id is the dealership the device works in; view_session_id is set while
+// a super admin looks at a dealership. acting_user_id is set while the device works in a linked
+// account; the link is checked again on every refresh. expires_at moves forward on every refresh.
+model RefreshSession {
+  id            String            @id @default(uuid()) @db.Uuid
+  userId        String            @map("user_id") @db.Uuid
+  tokenHash     String            @unique @map("token_hash")
+  dealerId      String?           @map("dealer_id") @db.Uuid
+  viewSessionId String?           @map("view_session_id") @db.Uuid
+  actingUserId  String?           @map("acting_user_id") @db.Uuid
+  device        String?
+  ip            String?
+  expiresAt     DateTime          @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime?         @map("revoked_at") @db.Timestamptz(3)
+  endReason     SessionEndReason? @map("end_reason")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("refresh_sessions")
+}
+
+// Another dealership login that the owner may switch into without a password. No password is kept:
+// credential_version must still match the linked user's, so a password change needs a new sign-in.
+model LinkedAccount {
+  id                String   @id @default(uuid()) @db.Uuid
+  ownerUserId       String   @map("owner_user_id") @db.Uuid
+  linkedUserId      String   @map("linked_user_id") @db.Uuid
+  linkedDealerId    String   @map("linked_dealer_id") @db.Uuid
+  credentialVersion Int      @map("credential_version")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner        User   @relation("link_owner", fields: [ownerUserId], references: [id])
+  linkedUser   User   @relation("link_linked", fields: [linkedUserId], references: [id])
+  linkedTenant Tenant @relation(fields: [linkedDealerId], references: [id])
+
+  @@unique([ownerUserId, linkedUserId])
+  @@index([linkedUserId])
+  @@map("linked_accounts")
+}
+
+// A super admin's read-only look at one dealership.
+model ViewSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  dealerId  String    @map("dealer_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  endedAt   DateTime? @map("ended_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id])
+  tenant Tenant @relation(fields: [dealerId], references: [id])
+
+  @@index([userId, dealerId])
+  @@map("view_sessions")
+}
+
+// Append-only: rows are never updated or deleted. tenant_id is null for platform actions.
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  dealerId  String?  @map("dealer_id") @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id")
+  before    Json?
+  after     Json?
+  ip        String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant Tenant? @relation(fields: [dealerId], references: [id])
+  actor  User?   @relation(fields: [actorId], references: [id])
+
+  @@index([dealerId, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// CRM enums use the lowercase values the API sends, so no mapping is needed.
+enum LeadStatus {
+  open
+  working
+  nurture
+  sold
+  lost
+  junk
+
+  @@map("lead_status")
+}
+
+enum LeadSource {
+  meta_ads
+  website
+  google_ads
+  walk_in
+  phone_up
+  referral
+
+  @@map("lead_source")
+}
+
+enum LeadType {
+  finance
+  lease
+  cash
+
+  @@map("lead_type")
+}
+
+enum JourneyStage {
+  created
+  contacted
+  appointment
+  visit
+  test_drive
+  numbers
+  sold
+
+  @@map("journey_stage")
+}
+
+enum CustomerKind {
+  retail
+
+  @@map("customer_kind")
+}
+
+enum Timeframe {
+  this_week
+  this_month
+  three_months
+  browsing
+
+  @@map("timeframe")
+}
+
+enum ActivityChannel {
+  sms
+  email
+  whatsapp
+  instagram
+  facebook
+  call
+
+  @@map("activity_channel")
+}
+
+enum VehicleCondition {
+  new
+  used
+
+  @@map("vehicle_condition")
+}
+
+enum LeadLogType {
+  status
+  assigned
+  note_pinned
+  journey
+  event
+
+  @@map("lead_log_type")
+}
+
+// Things done on a lead that are not a change of status, stage or people
+enum LeadEvent {
+  action_done
+  next_action_saved
+  next_action_removed
+  appointment_booked
+  appointment_moved
+  appointment_confirmed
+  appointment_cancelled
+  no_show
+  checked_in
+  checked_out
+  edited
+  profile_updated
+  flagged
+  unflagged
+  items_requested
+  item_status
+  import_updated
+
+  @@map("lead_event")
+}
+
+enum NextActionType {
+  call
+  message
+  email
+  task
+
+  @@map("next_action_type")
+}
+
+enum RequestedItemKey {
+  drivers_license
+  insurance
+  proof_of_income
+  trade_payoff
+
+  @@map("requested_item_key")
+}
+
+// A key with no row is missing: not asked yet
+enum RequestedItemStatus {
+  requested
+  received
+
+  @@map("requested_item_status")
+}
+
+// One person per dealership; phone_key (last 10 digits) and email find the same person again.
+model Customer {
+  id        String    @id @default(uuid()) @db.Uuid
+  dealerId  String    @map("dealer_id") @db.Uuid
+  firstName String    @map("first_name")
+  lastName  String    @default("") @map("last_name")
+  phone     String?
+  phoneKey  String?   @map("phone_key")
+  email     String?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [dealerId], references: [id])
+  leads  Lead[]
+
+  @@index([dealerId, phoneKey])
+  @@index([dealerId, email])
+  @@index([dealerId, createdAt])
+  @@map("customers")
+}
+
+// A vehicle in stock; the partner API and file import fill this table.
+model Vehicle {
+  id              String           @id @default(uuid()) @db.Uuid
+  dealerId        String           @map("dealer_id") @db.Uuid
+  locationId      String?          @map("location_id") @db.Uuid
+  stockNumber     String           @map("stock_number")
+  vin             String
+  year            Int
+  make            String
+  model           String
+  trim            String           @default("")
+  exteriorColour  String           @default("") @map("exterior_colour")
+  condition       VehicleCondition @default(used)
+  odometerKm      Int              @default(0) @map("odometer_km")
+  advertisedPrice Int              @default(0) @map("advertised_price")
+  imageUrl        String           @default("") @map("image_url")
+  availability    VehicleStatus    @default(in_stock)
+  // Partner fields that have no column, as [{ key, value }] text pairs
+  extraDetails    Json             @default("[]") @map("extra_details")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant   Tenant        @relation(fields: [dealerId], references: [id])
+  location Location?     @relation(fields: [locationId], references: [id])
+  leads    LeadVehicle[]
+
+  @@unique([dealerId, stockNumber])
+  @@index([dealerId, make])
+  @@index([dealerId, vin])
+  @@map("vehicles")
+}
+
+enum VehicleStatus {
+  in_stock
+  in_transit
+  sold
+
+  @@map("vehicle_status")
+}
+
+enum ApiKeyScope {
+  leads
+  customers
+  inventory
+  deals
+
+  @@map("api_key_scope")
+}
+
+// A key a partner (for example a DMS) sends to the partner API. Only its SHA-256 hash is kept; prefix and
+// last_four tell keys apart. A key belongs to one dealership, so its data lands there.
+model ApiKey {
+  id         String        @id @default(uuid()) @db.Uuid
+  dealerId   String        @map("dealer_id") @db.Uuid
+  name       String
+  prefix     String
+  lastFour   String        @map("last_four")
+  keyHash    String        @unique @map("key_hash")
+  scopes     ApiKeyScope[]
+  createdBy  String        @map("created_by") @db.Uuid
+  lastUsedAt DateTime?     @map("last_used_at") @db.Timestamptz(3)
+  expiresAt  DateTime?     @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime?     @map("revoked_at") @db.Timestamptz(3)
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant  Tenant @relation(fields: [dealerId], references: [id])
+  creator User   @relation(fields: [createdBy], references: [id])
+
+  @@index([dealerId, createdAt])
+  @@map("api_keys")
+}
+
+// One buying intent of a customer. Amounts are whole dollars; null means not known yet.
+model Lead {
+  id                         String           @id @default(uuid()) @db.Uuid
+  dealerId                   String           @map("dealer_id") @db.Uuid
+  storeId                    String           @map("store_id") @db.Uuid
+  customerId                 String           @map("customer_id") @db.Uuid
+  ownerId                    String?          @map("owner_id") @db.Uuid
+  bdcAgentId                 String?          @map("bdc_agent_id") @db.Uuid
+  createdBy                  String?          @map("created_by") @db.Uuid
+  source                     LeadSource
+  campaign                   String?
+  statusCode                 LeadStatus       @default(open) @map("status_code")
+  purchaseType               LeadType         @map("purchase_type")
+  journeyStage               JourneyStage     @default(created) @map("journey_stage")
+  // When the lead reached its journey stage; days in stage on the board
+  stageChangedAt             DateTime         @default(now()) @map("stage_changed_at") @db.Timestamptz(3)
+  customerKind               CustomerKind     @default(retail) @map("customer_kind")
+  budgetMin                  Int?             @map("budget_min")
+  budgetMax                  Int?             @map("budget_max")
+  paymentGoal                Int?             @map("payment_goal")
+  maxDownPayment             Int?             @map("max_down_payment")
+  purchaseTimeframe          Timeframe?       @map("purchase_timeframe")
+  isFlagged                  Boolean          @default(false) @map("is_flagged")
+  isUnread                   Boolean          @default(false) @map("is_unread")
+  lastActivityAt             DateTime?        @map("last_activity_at") @db.Timestamptz(3)
+  lastActivityChannel        ActivityChannel? @map("last_activity_channel")
+  // Latest customer reply or connected call
+  lastContactAt              DateTime?        @map("last_contact_at") @db.Timestamptz(3)
+  closedAt                   DateTime?        @map("closed_at") @db.Timestamptz(3)
+  // Why the lead is lost or junk
+  statusReason               String?          @map("status_reason")
+  nextActionType             NextActionType?  @map("next_action_type")
+  nextActionTitle            String?          @map("next_action_title")
+  nextActionDueAt            DateTime?        @map("next_action_due_at") @db.Timestamptz(3)
+  // The call to confirm an appointment, added by booking; confirming or checking in marks it done
+  isNextActionForAppointment Boolean          @default(false) @map("next_action_for_appointment")
+  appointmentAt              DateTime?        @map("appointment_at") @db.Timestamptz(3)
+  appointmentPurpose         String?          @map("appointment_purpose")
+  isAppointmentConfirmed     Boolean          @default(false) @map("is_appointment_confirmed")
+  isMissedAppointment        Boolean          @default(false) @map("is_missed_appointment")
+  isInShowroom               Boolean          @default(false) @map("is_in_showroom")
+  // Visited and left without buying
+  isBeBack                   Boolean          @default(false) @map("is_be_back")
+  // The vehicle of Mark as Sold; the DMS makes the deal
+  soldVehicleId              String?          @map("sold_vehicle_id") @db.Uuid
+  // Partner fields that have no column, as [{ key, value }] text pairs
+  extraDetails               Json             @default("[]") @map("extra_details")
+  createdAt                  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt                  DateTime?        @map("deleted_at") @db.Timestamptz(3)
+
+  tenant         Tenant              @relation(fields: [dealerId], references: [id])
+  location       Location            @relation(fields: [storeId], references: [id])
+  customer       Customer            @relation(fields: [customerId], references: [id])
+  owner          User?               @relation("lead_owner", fields: [ownerId], references: [id])
+  bdcAgent       User?               @relation("lead_bdc_agent", fields: [bdcAgentId], references: [id])
+  creator        User?               @relation("lead_created_by", fields: [createdBy], references: [id])
+  vehicles       LeadVehicle[]
+  tradeIn        TradeIn?
+  notes          LeadNote[]
+  logs           LeadLog[]
+  requestedItems LeadRequestedItem[]
+
+  @@index([dealerId, storeId, createdAt])
+  @@index([dealerId, statusCode, closedAt])
+  @@index([dealerId, ownerId])
+  @@index([customerId])
+  @@index([dealerId, appointmentAt])
+  @@map("leads")
+}
+
+// A vehicle from the inventory. name is a copy, so the lead still reads well after the vehicle is sold or removed.
+model LeadVehicle {
+  id                 String   @id @default(uuid()) @db.Uuid
+  leadId             String   @map("lead_id") @db.Uuid
+  inventoryVehicleId String?  @map("inventory_vehicle_id") @db.Uuid
+  name               String
+  isPrimary          Boolean  @default(false) @map("is_primary")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  lead    Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  vehicle Vehicle? @relation(fields: [inventoryVehicleId], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+  @@index([inventoryVehicleId])
+  @@map("lead_vehicles")
+}
+
+model TradeIn {
+  id           String  @id @default(uuid()) @db.Uuid
+  leadId       String  @unique @map("lead_id") @db.Uuid
+  vehicle      String
+  tradeValue   Int     @map("trade_value")
+  payoffAmount Int     @map("payoff_amount")
+  isAgreed     Boolean @default(false) @map("is_agreed")
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@map("trade_ins")
+}
+
+model LeadNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  leadId    String   @map("lead_id") @db.Uuid
+  authorId  String?  @map("author_id") @db.Uuid
+  body      String
+  isPinned  Boolean  @default(false) @map("is_pinned")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  lead   Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  author User? @relation(fields: [authorId], references: [id])
+
+  @@index([leadId, createdAt])
+  @@map("lead_notes")
+}
+
+// The history of a lead; a status entry with from_status null is the creation.
+model LeadLog {
+  id          String        @id @default(uuid()) @db.Uuid
+  leadId      String        @map("lead_id") @db.Uuid
+  actorId     String?       @map("actor_id") @db.Uuid
+  type        LeadLogType
+  fromStatus  LeadStatus?   @map("from_status")
+  status      LeadStatus?
+  stage       JourneyStage?
+  event       LeadEvent?
+  // Text for people, for example the action title or the fields that changed
+  detail      String?
+  // assigned entries: the owner and BDC agent after the change
+  assigneeIds String[]      @default([]) @map("assignee_ids") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  lead  Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([leadId, createdAt])
+  @@map("lead_logs")
+}
+
+// A document asked from the customer of a lead (driver's license, insurance and so on)
+model LeadRequestedItem {
+  id           String              @id @default(uuid()) @db.Uuid
+  leadId       String              @map("lead_id") @db.Uuid
+  documentType RequestedItemKey    @map("document_type")
+  status       RequestedItemStatus
+  requestedAt  DateTime?           @map("requested_at") @db.Timestamptz(3)
+  receivedAt   DateTime?           @map("received_at") @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([leadId, documentType])
+  @@map("lead_requested_items")
+}
+
+/// A group of members of one dealership, for example Sales; the lead is one of its members or nobody.
+model Team {
+  id         String   @id @default(uuid()) @db.Uuid
+  dealerId   String   @map("dealer_id") @db.Uuid
+  name       String
+  leadUserId String?  @map("lead_user_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant  Tenant       @relation(fields: [dealerId], references: [id])
+  leader  User?        @relation(fields: [leadUserId], references: [id], onDelete: SetNull)
+  members TeamMember[]
+
+  @@index([dealerId])
+  @@map("teams")
+}
+
+/// A member can be in more than one team, or in none; a removed membership leaves its teams.
+model TeamMember {
+  teamId       String @map("team_id") @db.Uuid
+  membershipId String @map("membership_id") @db.Uuid
+
+  team       Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, membershipId])
+  @@index([membershipId])
+  @@map("team_members")
+}
