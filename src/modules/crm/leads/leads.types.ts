@@ -139,6 +139,16 @@ export interface LeadListItem {
   isUnread: boolean;
 }
 
+/** One entry of GET /leads/statuses. */
+export interface LeadStatusItem {
+  code: LeadListRow['statusCode'];
+  label: string;
+  /** False when the status closes the lead. */
+  isOpen: boolean;
+  /** Offered in dropdowns; the others only name the status of leads that have it. */
+  isActive: boolean;
+}
+
 /** The stats that are counted from the leads table. */
 export type LeadCounts = Pick<
   LeadStats,

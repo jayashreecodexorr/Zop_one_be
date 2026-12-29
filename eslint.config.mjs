@@ -62,6 +62,10 @@ export default tseslint.config(
   { files: ['src/config/**/*.ts'], rules: { 'no-restricted-properties': 'off' } },
   { files: ['**/*.constants.ts'], rules: { '@typescript-eslint/no-magic-numbers': 'off' } },
   { files: ['src/config/*.config.ts'], rules: { '@typescript-eslint/no-magic-numbers': 'off' } },
+  {
+    files: ['**/*.test.ts'],
+    rules: { '@typescript-eslint/no-magic-numbers': 'off', 'max-lines-per-function': 'off' },
+  },
   // app.module.ts lists every module, so only feature modules get the small limit
   { files: ['src/modules/**/*.module.ts'], rules: maxLines(50) },
   { files: ['src/**/*.controller.ts', 'src/**/*.dto.ts'], rules: maxLines(150) },

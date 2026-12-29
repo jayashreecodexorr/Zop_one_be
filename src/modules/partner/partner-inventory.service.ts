@@ -1,10 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { ERROR_CODE, LIMITS, MESSAGES } from '@common/constants';
 import { AppException } from '@common/utils/app.exception';
-import { toVehicleInput, vehicleList } from './partner-inventory.util';
+import { InventorySyncService } from './inventory-sync.service';
+import { resultOf, vehicleList } from './partner-inventory.util';
 import { PartnerLogService } from './partner-log.service';
-import { latestByStock, planVehicles } from './partner-vehicle-plan.util';
-import { PartnerRepository } from './partner.repository';
 import {
   inventoryResultSchema,
   type InventoryResult,
@@ -16,7 +15,7 @@ import {
 @Injectable()
 export class PartnerInventoryService {
   constructor(
-    private readonly partnerRepository: PartnerRepository,
+    private readonly inventorySyncService: InventorySyncService,
     private readonly partnerLogService: PartnerLogService,
   ) {}
 
@@ -26,25 +25,17 @@ export class PartnerInventoryService {
     );
   }
 
-  /** Vehicles are matched by stock number, then VIN; one without either is skipped. */
+  /** One vehicle that cannot be saved does not stop the others; it is named in errors. */
   private async save(key: PartnerKey, body: unknown): Promise<PartnerOutcome<InventoryResult>> {
     const list = vehicleList(body);
     if (list.length === 0 || list.length > LIMITS.PARTNER_VEHICLES_MAX) {
       throw new AppException(ERROR_CODE.VALIDATION_FAILED, MESSAGES.DETAIL.VEHICLES_COUNT);
     }
-    const inputs = latestByStock(list.map(toVehicleInput));
-    const existing = await this.partnerRepository.findVehicles(
-      key.dealerId,
-      inputs.map(({ stockNumber }) => stockNumber),
-      inputs.flatMap(({ vin }) => (vin ? [vin] : [])),
-    );
-    const plan = planVehicles(inputs, existing);
-    plan.counts.skipped += list.length - inputs.length;
-    await this.partnerRepository.saveVehicles(key, plan.creates, plan.updates);
-    const { created, updated, sold, skipped } = plan.counts;
+    const data = resultOf(await this.inventorySyncService.receive(key, list));
+    const { created, updated, sold, unchanged, skipped, failed } = data;
     return {
-      data: plan.counts,
-      result: `Created ${created}, updated ${updated}, sold ${sold}, skipped ${skipped}`,
+      data,
+      result: `Created ${created}, updated ${updated}, sold ${sold}, unchanged ${unchanged}, skipped ${skipped}, failed ${failed}`,
       isDuplicate: false,
     };
   }

@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { TenantContext } from '@middleware/tenant-context';
-import { toVehicleInput } from '@modules/partner/partner-inventory.util';
 import {
   isNewVehicle,
   newVehicleData,
   vehicleChanges,
-} from '@modules/partner/partner-vehicle-plan.util';
+} from '@modules/partner/vehicle-columns.util';
 import type { VehicleInput } from '@modules/partner/partner.types';
+import { toVehicleInput } from '@modules/partner/vehicle-input.util';
 import { LocationScopeService } from '../scope/location-scope.service';
 import { ImportsRepository } from './imports.repository';
 import { rowCheck } from './import-check.util';

@@ -2,10 +2,12 @@ export const LEADS_API = {
   TAG: 'CRM: leads',
   ROUTE: 'leads',
   STATS: 'stats',
+  STATUSES: 'statuses',
   SUMMARY: {
     CREATE: 'Create a lead; a customer with the same phone or email is reused',
     LIST: 'List leads of your locations; junk is hidden unless status_code=junk',
     STATS: 'Counts for the leads page and the people who can own a lead',
+    STATUSES: 'Every lead status with its name; is_active marks the ones to offer in a dropdown',
   },
 } as const;
 

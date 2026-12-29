@@ -4,7 +4,7 @@ import { APP_CONFIG } from '@config/app.config';
 import { PARTNER_API } from '@modules/partner/partner.constants';
 
 /** Partners send their own field names; their parsers read the payload as it comes. */
-const PARTNER_PATH = `/${APP_CONFIG.apiPrefix}/${PARTNER_API.ROUTE}/`;
+export const PARTNER_PATH = `/${APP_CONFIG.apiPrefix}/${PARTNER_API.ROUTE}/`;
 
 /** Fastify keeps its own query object, so its keys are renamed where they are. */
 const renameInPlace = (query: unknown): void => {

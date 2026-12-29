@@ -11,6 +11,8 @@ const TENANT_MODELS: Readonly<Record<string, TenantModelRule>> = {
   [Prisma.ModelName.Lead]: { softDelete: true },
   [Prisma.ModelName.Customer]: { softDelete: true },
   [Prisma.ModelName.Vehicle]: { softDelete: false },
+  [Prisma.ModelName.InventorySource]: { softDelete: false },
+  [Prisma.ModelName.InventoryRecord]: { softDelete: false },
   [Prisma.ModelName.Location]: { softDelete: false },
   [Prisma.ModelName.Membership]: { softDelete: false },
   [Prisma.ModelName.ApiKey]: { softDelete: false },

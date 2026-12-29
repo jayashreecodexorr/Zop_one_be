@@ -57,6 +57,8 @@ export class TenantEraserRepository {
   /** A lead takes its notes, tasks, appointments, credit applications, quotes and so on with it. */
   private async deleteRecords(tx: Prisma.TransactionClient, dealerId: string): Promise<void> {
     const where = { dealerId };
+    // The records of a source go with it
+    await tx.inventorySource.deleteMany({ where });
     await tx.lead.deleteMany({ where });
     await tx.customer.deleteMany({ where });
     await tx.vehicle.deleteMany({ where });

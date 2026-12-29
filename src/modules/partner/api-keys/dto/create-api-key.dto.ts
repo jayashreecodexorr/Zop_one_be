@@ -10,6 +10,8 @@ export const createApiKeySchema = z.strictObject({
     .array(z.enum(ApiKeyScope))
     .min(1)
     .transform((scopes) => [...new Set(scopes)]),
+  /** A new key for a source that already sends inventory, so its mapping stays. */
+  sourceId: z.uuid().optional(),
   /** null: the key never expires. */
   expiresInDays: z.union([z.literal(KEY_EXPIRY_DAYS[0]), z.literal(KEY_EXPIRY_DAYS[1])]).nullable(),
 });

@@ -28,7 +28,10 @@ export const VEHICLE_SELECT = {
   transmission: true,
   drivetrain: true,
   fuelType: true,
+  subStatus: true,
+  websiteUrl: true,
   photos: true,
+  stockedAt: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.VehicleSelect;
@@ -45,12 +48,25 @@ export type VehicleRow = Prisma.VehicleGetPayload<{ select: typeof VEHICLE_ROW_S
 export const VEHICLE_DETAIL_SELECT = {
   ...VEHICLE_ROW_SELECT,
   extraDetails: true,
+  vehicleType: true,
+  engine: true,
+  doors: true,
+  cylinders: true,
+  displacement: true,
+  description: true,
+  features: true,
+  specialPrice: true,
+  isPriceHidden: true,
+  hasFinancing: true,
+  hasFinancingSpecial: true,
+  carfaxUrl: true,
+  location: { select: { name: true } },
 } satisfies Prisma.VehicleSelect;
 
 export type VehicleDetailRow = Prisma.VehicleGetPayload<{ select: typeof VEHICLE_DETAIL_SELECT }>;
 
-/** A list row: days in stock count from the day the vehicle came in (its created date). */
-export type VehicleListItem = VehicleItem & {
+/** A list row: days in stock count from the day the vehicle came into stock. */
+export type VehicleListItem = Omit<VehicleItem, 'stockedAt'> & {
   /** YYYY-MM-DD */
   stockedAt: string;
   daysInStock: number;
@@ -99,18 +115,58 @@ export interface TimelineEvent {
   text: string;
 }
 
+/** Null: not sent for this vehicle. */
+export interface VehicleSpec {
+  vehicleType: string | null;
+  body: string | null;
+  doors: number | null;
+  /** Litres. */
+  displacement: number | null;
+  cylinders: number | null;
+  passengers: number | null;
+  fuel: string | null;
+  engine: string | null;
+  transmission: string | null;
+  drivetrain: string | null;
+  interior: string | null;
+  location: string | null;
+}
+
+export interface VehiclePricing {
+  specialPrice: number | null;
+  isPriceHidden: boolean;
+  hasFinancing: boolean;
+  hasFinancingSpecial: boolean;
+}
+
 /** Response of GET /inventory/:id. The null parts wait for the DMS to send them. */
 export type VehicleDetail = VehicleListItem & {
   photos: string[];
   leads: VehicleLead[];
   timeline: TimelineEvent[];
   extraDetails: Prisma.JsonValue;
-  spec: null;
-  pricing: null;
+  description: string | null;
+  features: string[];
+  spec: VehicleSpec;
+  /** Null when the source sent nothing about it. */
+  pricing: VehiclePricing | null;
   disclosures: null;
   checks: null;
-  carfaxUrl: null;
+  carfaxUrl: string | null;
 };
+
+/** Response of GET /inventory/summary. */
+export interface InventorySummary {
+  total: number;
+  inStock: number;
+  inTransit: number;
+  soldNotDelivered: number;
+  /** In stock for at least 60 days; over90 are part of them. */
+  over60: number;
+  over90: number;
+  /** False while the dealership has no vehicle yet. */
+  isConnected: boolean;
+}
 
 export type NumberRange = { gte?: number; lte?: number };
 

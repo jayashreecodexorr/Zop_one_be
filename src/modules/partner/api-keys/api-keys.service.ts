@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { LIMITS } from '@common/constants';
+import { ERROR_CODE, LIMITS, MESSAGES } from '@common/constants';
 import type { RequestUser } from '@common/types/request-user.types';
+import { AppException } from '@common/utils/app.exception';
 import { AUDIT_ACTION, AUDIT_ENTITY } from '@modules/audit/audit.constants';
 import { AuditService } from '@modules/audit/audit.service';
 import { ApiKeysRepository } from './api-keys.repository';
@@ -17,8 +18,11 @@ export class ApiKeysService {
   /** The full key is returned once; only its hash is saved. */
   async create(
     { userId }: RequestUser,
-    { name, scopes, expiresInDays }: CreateApiKeyDto,
+    { name, scopes, sourceId, expiresInDays }: CreateApiKeyDto,
   ): Promise<CreatedApiKey> {
+    if (sourceId && !(await this.apiKeysRepository.hasSource(sourceId))) {
+      throw new AppException(ERROR_CODE.VALIDATION_FAILED, MESSAGES.DETAIL.SOURCE_MISSING);
+    }
     const { key, ...stored } = generateApiKey();
     const expiresAt = expiresInDays ? new Date(Date.now() + expiresInDays * LIMITS.DAY_MS) : null;
     const row = await this.apiKeysRepository.create({
@@ -26,6 +30,7 @@ export class ApiKeysService {
       name,
       scopes,
       createdBy: userId,
+      sourceId,
       expiresAt,
     });
     await this.auditService.record({

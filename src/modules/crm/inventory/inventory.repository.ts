@@ -34,6 +34,10 @@ export class InventoryRepository extends BaseRepository {
     ]);
   }
 
+  count(where: Prisma.VehicleWhereInput): Promise<number> {
+    return this.db.vehicle.count({ where });
+  }
+
   findDetail(id: string): Promise<VehicleDetailRow | null> {
     return this.db.vehicle.findFirst({ where: { id }, select: VEHICLE_DETAIL_SELECT });
   }

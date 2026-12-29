@@ -23,6 +23,13 @@ export class InventoryController {
     return this.inventoryService.list(query);
   }
 
+  @Get(INVENTORY_API.COUNTS)
+  @RequirePermission(PERMISSION.LEADS_VIEW)
+  @ApiDocs({ summary: INVENTORY_API.SUMMARY.COUNTS })
+  summary() {
+    return this.inventoryService.summary();
+  }
+
   @Get(INVENTORY_API.BY_ID)
   @RequirePermission(PERMISSION.LEADS_VIEW)
   @ApiDocs({ summary: INVENTORY_API.SUMMARY.DETAIL })

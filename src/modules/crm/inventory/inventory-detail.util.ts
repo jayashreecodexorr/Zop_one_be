@@ -5,7 +5,10 @@ import type {
   TimelineEvent,
   VehicleDetail,
   VehicleDetailRow,
+  VehicleLead,
   VehicleLeadRow,
+  VehiclePricing,
+  VehicleSpec,
 } from './inventory.types';
 import { toListItem } from './inventory.util';
 
@@ -29,26 +32,59 @@ const timelineOf = (row: VehicleDetailRow, leads: VehicleLeadRow[]): TimelineEve
   return events.sort((a, b) => b.at.getTime() - a.at.getTime());
 };
 
+const specOf = (row: VehicleDetailRow): VehicleSpec => ({
+  vehicleType: row.vehicleType,
+  body: row.bodyStyle,
+  doors: row.doors,
+  displacement: row.displacement,
+  cylinders: row.cylinders,
+  passengers: row.seats,
+  fuel: row.fuelType,
+  engine: row.engine,
+  transmission: row.transmission,
+  drivetrain: row.drivetrain,
+  interior: row.interiorColour,
+  location: row.location?.name ?? null,
+});
+
+const pricingOf = (row: VehicleDetailRow): VehiclePricing | null => {
+  const { specialPrice, isPriceHidden, hasFinancing, hasFinancingSpecial } = row;
+  return [specialPrice, isPriceHidden, hasFinancing, hasFinancingSpecial].every(
+    (value) => value === null,
+  )
+    ? null
+    : {
+        specialPrice,
+        isPriceHidden: isPriceHidden ?? false,
+        hasFinancing: hasFinancing ?? false,
+        hasFinancingSpecial: hasFinancingSpecial ?? false,
+      };
+};
+
+const leadOf = (lead: VehicleLeadRow): VehicleLead => ({
+  id: lead.id,
+  name: fullName(lead.customer),
+  statusCode: lead.statusCode,
+  journeyStage: lead.journeyStage,
+  owner: lead.owner ? toUserSummary(lead.owner) : null,
+  lastActivityAt: lead.lastActivityAt,
+});
+
 export const toVehicleDetail = (
-  { extraDetails, ...row }: VehicleDetailRow,
+  row: VehicleDetailRow,
   leads: VehicleLeadRow[],
   now: number,
 ): VehicleDetail => ({
   ...toListItem(row, now),
   photos: row.photos.length ? row.photos : [row.imageUrl].filter(Boolean),
-  leads: leads.map(({ id, statusCode, journeyStage, lastActivityAt, customer, owner }) => ({
-    id,
-    name: fullName(customer),
-    statusCode,
-    journeyStage,
-    owner: owner ? toUserSummary(owner) : null,
-    lastActivityAt,
-  })),
-  timeline: timelineOf({ extraDetails, ...row }, leads),
-  extraDetails,
-  spec: null,
-  pricing: null,
+  leads: leads.map(leadOf),
+  timeline: timelineOf(row, leads),
+  extraDetails: row.extraDetails,
+  description: row.description,
+  features: row.features,
+  spec: specOf(row),
+  pricing: pricingOf(row),
   disclosures: null,
   checks: null,
-  carfaxUrl: null,
+  carfaxUrl: row.carfaxUrl,
 });

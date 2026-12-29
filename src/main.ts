@@ -8,6 +8,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { LIMITS } from '@common/constants';
 import { APP_CONFIG, UPLOADS_CONFIG } from '@config/app.config';
 import { setupSwagger } from '@config/swagger.config';
+import { registerPartnerLimitHook } from '@middleware/partner-limit.hook';
 import { registerApiCaseHook } from '@middleware/api-case.hook';
 import { TenantContext } from '@middleware/tenant-context';
 import { AppModule } from './app.module';
@@ -29,6 +30,7 @@ async function bootstrap(): Promise<void> {
   await app.register(fastifyStatic, { root: uploads, prefix: UPLOADS_CONFIG.routePrefix });
 
   registerApiCaseHook(app.getHttpAdapter().getInstance());
+  registerPartnerLimitHook(app.getHttpAdapter().getInstance());
 
   // Runs after body parsing, so the context stays available in guards, services and repositories
   const tenantContext = app.get(TenantContext);

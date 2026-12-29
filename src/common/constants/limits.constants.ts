@@ -47,8 +47,10 @@ export const LIMITS = {
   PAGE_SIZE_MAX: 100,
   API_KEY_NAME_MAX: 80,
   /** Body of one partner API call. */
-  PARTNER_BODY_MAX_BYTES: 100 * 1024,
+  PARTNER_BODY_MAX_BYTES: 5 * MEGABYTE,
   PARTNER_VEHICLES_MAX: 500,
+  /** Vehicles saved in one transaction. */
+  PARTNER_VEHICLES_CHUNK: 50,
   /** Calls of one API key in a minute. */
   PARTNER_CALLS_PER_MINUTE: 60,
   MINUTE_MS: MINUTE_SECONDS * 1000,

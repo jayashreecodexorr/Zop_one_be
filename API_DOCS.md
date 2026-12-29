@@ -5,7 +5,7 @@
 | Base URL (local)       | `http://localhost:4000/api/v1`                    |
 | Swagger (when enabled) | `http://localhost:4000/api/docs`                  |
 | Format                 | JSON, `snake_case` keys in requests and responses |
-| Total endpoints        | 132                                               |
+| Total endpoints        | 136                                               |
 
 All paths below come after the base URL. Example: `POST /auth/login` is `http://localhost:4000/api/v1/auth/login`.
 
@@ -107,7 +107,7 @@ Paginated lists take `?page=1&limit=20`. The highest `limit` is 100.
 | 409    | `ALREADY_EXISTS`       | Duplicate name or email                                             |
 | 409    | `INVALID_STATE`        | Not possible in the current state                                   |
 | 409    | `LINK_REAUTH_REQUIRED` | The linked account's password changed: link it again                |
-| 413    | `PAYLOAD_TOO_LARGE`    | Partner payload over 100 KB                                         |
+| 413    | `PAYLOAD_TOO_LARGE`    | Partner payload over 5 MB                                         |
 | 422    | `OTP_EXPIRED`          | OTP expired or too many tries                                       |
 | 422    | `LINK_EXPIRED`         | Invite or import file is used, unknown or expired                   |
 | 429    | `RATE_LIMITED`         | Over 60 partner calls a minute for one API key                      |
@@ -1071,6 +1071,31 @@ One endpoint for every change. Send at least one field, in any mix. With only `s
 
 `next_action` is saved as a task (section 20) and `appointment` as an appointment (section 21); use those endpoints when a lead has more than one.
 
+### 9.6 List lead statuses
+
+`GET /leads/statuses` · Any logged-in user · 200
+
+The names and choices of `status_code`, in the order to show them. All 23 statuses are in the list; the example shows three.
+
+**Response**
+
+```json
+[
+  { "code": "not_contacted", "label": "Not Contacted", "is_open": true, "is_active": true },
+  { "code": "attempted_1", "label": "Attempted 1", "is_open": true, "is_active": false },
+  { "code": "sold", "label": "Sold", "is_open": false, "is_active": true }
+]
+```
+
+| Field       | Notes                                                                                                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `code`      | The value of `status_code`                                                                                                  |
+| `label`     | The name to show                                                                                                            |
+| `is_open`   | `false` when the status closes the lead                                                                                     |
+| `is_active` | `true` for the ones to offer in a dropdown. The others are still accepted and name the status of leads that already have it |
+
+Active now: `not_contacted`, `follow_up_required`, `returning_later`, `working`, `in_finance` (open), and `sold`, `lost`, `junk` (closed).
+
 ---
 
 ## 10. Opportunities
@@ -1298,6 +1323,8 @@ One endpoint for every change. Send at least one field, in any mix. With only `s
   "transmission": "automatic",
   "drivetrain": "fwd",
   "fuel_type": "gasoline",
+  "sub_status": "Available For Sale",
+  "website_url": null,
   "photos": [],
   "created_at": "2026-12-01T10:00:00.000Z",
   "updated_at": "2026-12-20T10:00:00.000Z",
@@ -1306,6 +1333,8 @@ One endpoint for every change. Send at least one field, in any mix. With only `s
   "lead_count": 3
 }
 ```
+
+`stocked_at` is the stock date the DMS sent, or the day the vehicle was added. `days_in_stock` counts from it.
 
 ### 12.1 List vehicles
 
@@ -1326,7 +1355,32 @@ One endpoint for every change. Send at least one field, in any mix. With only `s
 
 **Response:** paginated list of vehicle rows
 
-### 12.2 Get one vehicle
+### 12.2 Inventory counts
+
+`GET /inventory/summary` · Permission `leads.view` · 200
+
+The numbers above the inventory list. No query and no payload.
+
+**Response**
+
+```json
+{
+  "total": 120,
+  "in_stock": 90,
+  "in_transit": 12,
+  "sold_not_delivered": 15,
+  "over60": 20,
+  "over90": 8,
+  "is_connected": true
+}
+```
+
+- `total` counts every vehicle, also `reserved` and `unavailable`.
+- `sold_not_delivered` counts the vehicles with the status `sold`.
+- `over60` and `over90` count vehicles in stock for at least 60 and 90 days; `over90` is part of `over60`.
+- `is_connected` is `false` while the dealership has no vehicle.
+
+### 12.3 Get one vehicle
 
 `GET /inventory/:id` · Permission `leads.view` · 200
 
@@ -1353,16 +1407,36 @@ One endpoint for every change. Send at least one field, in any mix. With only `s
       "text": "Added from the DMS"
     }
   ],
-  "extra_details": [{ "key": "engine", "value": "2.0L" }],
-  "spec": null,
-  "pricing": null,
+  "extra_details": [{ "key": "interest_rate", "value": "8.99" }],
+  "description": "One owner, no accidents",
+  "features": ["ABS", "Sunroof"],
+  "spec": {
+    "vehicle_type": "Used",
+    "body": "sedan",
+    "doors": 4,
+    "displacement": 2,
+    "cylinders": 4,
+    "passengers": 5,
+    "fuel": "gasoline",
+    "engine": "2.0L I4",
+    "transmission": "automatic",
+    "drivetrain": "fwd",
+    "interior": "Black",
+    "location": "Main Store"
+  },
+  "pricing": {
+    "special_price": null,
+    "is_price_hidden": false,
+    "has_financing": true,
+    "has_financing_special": false
+  },
   "disclosures": null,
   "checks": null,
   "carfax_url": null
 }
 ```
 
-`timeline[].kind`: `synced`, `lead`, `sold`. The last five fields are always `null` for now.
+`timeline[].kind`: `synced`, `lead`, `sold`. A part of `spec` the DMS did not send is `null`; `pricing` is `null` when it sent nothing about it. `disclosures` and `checks` are always `null` for now.
 
 ---
 
@@ -1427,11 +1501,11 @@ Nothing is saved to the CRM. The file is kept for 24 hours.
 
 `source` is the column heading. `field` is one of the fields below, or `skip`. A field can be used once.
 
-| Type        | Fields                                                                                                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `leads`     | `full_name`, `first_name`, `last_name`, `phone`, `email`, `source`, `purchase_type`, `vehicle`, `notes`                                                             |
-| `customers` | `full_name`, `first_name`, `last_name`, `phone`, `email`                                                                                                            |
-| `inventory` | `stock_number`, `vin`, `year`, `make`, `model`, `trim`, `model_trim`, `exterior_colour`, `condition`, `odometer_km`, `advertised_price`, `availability`, `location` |
+| Type        | Fields                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `leads`     | `full_name`, `first_name`, `last_name`, `phone`, `email`, `source`, `purchase_type`, `vehicle`, `notes`                                                                                                                                                                                                                                                                                        |
+| `customers` | `full_name`, `first_name`, `last_name`, `phone`, `email`                                                                                                                                                                                                                                                                                                                                       |
+| `inventory` | `stock_number`, `vin`, `year`, `make`, `model`, `trim`, `model_trim`, `exterior_colour`, `condition`, `odometer_km`, `advertised_price`, `availability`, `location`, `interior_colour`, `body_style`, `seats`, `transmission`, `drivetrain`, `fuel_type`, `engine`, `doors`, `displacement`, `odometer_unit`, `stock_date`, `sub_status`, `special_price`, `photos`, `description`, `features` |
 
 **Response:** same as 13.1
 
@@ -1698,11 +1772,12 @@ For outside systems such as a DMS.
 { "name": "DMS production", "scopes": ["inventory"], "expires_in_days": 365 }
 ```
 
-| Field             | Type   | Required              | Rules                                                      |
-| ----------------- | ------ | --------------------- | ---------------------------------------------------------- |
-| `name`            | string | Yes                   | 1–80 characters                                            |
-| `scopes`          | enum[] | Yes                   | At least one of `leads`, `customers`, `inventory`, `deals` |
-| `expires_in_days` | number | Required, can be null | `90`, `365`, or `null` (never expires)                     |
+| Field             | Type   | Required              | Rules                                                                      |
+| ----------------- | ------ | --------------------- | -------------------------------------------------------------------------- |
+| `name`            | string | Yes                   | 1–80 characters                                                            |
+| `scopes`          | enum[] | Yes                   | At least one of `leads`, `customers`, `inventory`, `deals`                 |
+| `expires_in_days` | number | Required, can be null | `90`, `365`, or `null` (never expires)                                     |
+| `source_id`       | UUID   | No                    | A new key for an inventory source that exists (17.3), so its mapping stays |
 
 **Response**
 
@@ -1714,6 +1789,7 @@ For outside systems such as a DMS.
   "prefix": "pk_xxxxxxxxxxx",
   "last_four": "xxxx",
   "scopes": ["inventory"],
+  "source_id": null,
   "created_at": "2026-12-28T10:00:00.000Z",
   "last_used_at": null,
   "expires_at": "2027-12-28T10:00:00.000Z",
@@ -1737,7 +1813,7 @@ For outside systems such as a DMS.
 | `Authorization`   | `Bearer pk_...` (the API key, not a login token)                                |
 | `Idempotency-Key` | Optional. A retry with the same key gets the earlier answer and changes nothing |
 
-**Payload:** 1 to 500 vehicles, up to 100 KB, as a list or a list under one key
+**Payload:** 1 to 500 vehicles, up to 5 MB, in the partner's own JSON: a list, a list inside a wrapper, or one vehicle. Both of these work:
 
 ```json
 {
@@ -1748,31 +1824,162 @@ For outside systems such as a DMS.
       "year": 2024,
       "make": "Honda",
       "model": "Civic",
-      "trim": "EX",
-      "exterior_colour": "Blue",
-      "condition": "used",
       "odometer_km": 12000,
       "advertised_price": 28900,
-      "availability": "in_stock",
-      "engine": "2.0L"
+      "availability": "in_stock"
     }
   ]
 }
 ```
 
-- Vehicles are matched by stock number, then VIN. One without either is skipped.
-- A new vehicle needs `year`, `make` and `model`.
-- Common other names work too, for example `price`, `mileage`, `color`, `status`. Upper case, `_` and `-` are ignored.
-- Also accepted: `body_style`, `interior_colour`, `seats`, `transmission`, `drivetrain`, `fuel_type`.
-- Unknown fields, such as `engine` here, are kept as `extra_details`.
+```json
+{
+  "header": "All Inventory",
+  "inventory": [
+    {
+      "inventory_id": "90",
+      "stock_no": "UT013750",
+      "vin": "JTEABFAJ4S5013750",
+      "stock_date": "2026-10-02",
+      "status": "Instock",
+      "vehicle_type": "Used",
+      "year": "2025",
+      "make": "Toyota",
+      "model": "Land Cruiser",
+      "passengers": "5 Seater",
+      "odometer": "25077",
+      "km_miles": "KM",
+      "price": "78995.00",
+      "image_urls": "https://example.com/1.jpg; https://example.com/2.jpg",
+      "updated_at": "2026-10-02 07:31:06"
+    }
+  ]
+}
+```
+
+- The complete JSON of each vehicle is kept as it came, also when it cannot be used yet.
+- Fields are found by their common names, also inside nested objects; upper case, spaces, `_` and `-` are ignored. Names nobody knows are set once in the mapping of the source (17.4).
+- A vehicle is matched by the partner's own id, then stock number, then VIN. A new one needs `year`, `make` and `model`.
+- Fields sent change the vehicle; missing ones stay. When `updated_at` is sent, an older copy never replaces a newer one.
+- Miles are converted to kilometres. A photo link that was cut off is left out.
+- Other fields are shown as `extra_details` (at most 50 of 500 characters).
 
 **Response**
 
 ```json
-{ "created": 1, "updated": 0, "sold": 0, "skipped": 0 }
+{
+  "created": 1,
+  "updated": 0,
+  "sold": 0,
+  "unchanged": 0,
+  "skipped": 0,
+  "failed": 1,
+  "errors": [
+    {
+      "index": 1,
+      "stock_number": null,
+      "vin": null,
+      "message": "No stock number or VIN was found; map the field that holds it"
+    }
+  ]
+}
 ```
 
-**Errors:** 401 wrong, revoked or expired key; 403 missing scope or deactivated dealership; 413 over 100 KB; 429 over 60 calls a minute
+`skipped`: an older copy, or the same vehicle twice in the list (the last one is used). `errors[].index` is the place in the list, from 0. One failed vehicle does not stop the others.
+
+**Errors:** 401 wrong, revoked or expired key; 403 missing scope or deactivated dealership; 413 over 5 MB; 429 over 60 calls a minute
+
+### 17.3 List inventory sources
+
+`GET /integrations/inventory-sources` · Permission `integrations.manage` (login token) · 200
+
+A source is a system that sends inventory, for example one DMS. It is made by the first inventory call of an API key. No query and no payload.
+
+**Response**
+
+```json
+[
+  {
+    "id": "c1d2e3f4-5061-4728-8394-a5b6c7d8e9f0",
+    "name": "DMS production",
+    "mapping": { "advertised_price": "amount.cad" },
+    "last_received_at": "2026-12-29T12:25:38.958Z",
+    "created_at": "2026-12-29T12:25:38.629Z",
+    "counts": { "pending": 0, "saved": 120, "failed": 2 }
+  }
+]
+```
+
+`failed` vehicles are not in the inventory yet; `pending` ones are being read again.
+
+### 17.4 Change a source or its mapping
+
+`PATCH /integrations/inventory-sources/:id` · Permission `integrations.manage` (login token) · 200
+
+**Payload:** at least one field
+
+```json
+{
+  "name": "Main DMS",
+  "mapping": { "stock_number": "ref", "advertised_price": "amount.cad" }
+}
+```
+
+| Field     | Type   | Required | Rules                                                                                                                                                     |
+| --------- | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`    | string | No       | 1–80 characters                                                                                                                                           |
+| `mapping` | object | No       | CRM column → path of the partner's field, with dots for nested ones. Replaces the whole earlier mapping; `{}` clears it. A partner field can be used once |
+
+Columns: `stock_number`, `vin`, `year`, `make`, `model`, `trim`, `advertised_price`, `availability`, `sold`, `deleted`, `odometer_km`, `odometer_miles`, `odometer_unit`, `exterior_colour`, `interior_colour`, `condition`, `vehicle_type`, `sub_status`, `body_style`, `seats`, `transmission`, `drivetrain`, `fuel_type`, `engine`, `doors`, `cylinders`, `displacement`, `photos`, `description`, `features`, `stocked_at`, `special_price`, `special_price_on`, `special_price_until`, `is_price_hidden`, `has_financing`, `has_financing_special`, `website_url`, `carfax_url`, `external_id`, `source_updated_at`.
+
+After a mapping change every kept JSON is read again in the background, so the partner does not have to send it again. `counts.pending` goes down to 0.
+
+**Response:** the source object of 17.3
+
+### 17.5 Field names a source sends
+
+`GET /integrations/inventory-sources/:id/fields` · Permission `integrations.manage` (login token) · 200
+
+From its newest 50 vehicles, to choose a mapping. `field` is the column it fills now; `null`: none.
+
+**Response**
+
+```json
+[
+  { "path": "stock_no", "sample": "UT013750", "field": "stock_number" },
+  { "path": "amount.cad", "sample": "15000.50", "field": null }
+]
+```
+
+### 17.6 Vehicles of a source
+
+`GET /integrations/inventory-sources/:id/records` · Permission `integrations.manage` (login token) · 200
+
+| Query           | Type   | Notes                        |
+| --------------- | ------ | ---------------------------- |
+| `status`        | enum   | `pending`, `saved`, `failed` |
+| `page`, `limit` | number | Default 1 and 20             |
+
+**Response:** paginated list
+
+```json
+{
+  "items": [
+    {
+      "id": "d2e3f405-6172-4839-94a5-b6c7d8e9f001",
+      "external_key": "id:90",
+      "vehicle_id": null,
+      "status": "failed",
+      "message": "A new vehicle needs a year, make and model; map the fields that hold them",
+      "received_at": "2026-12-29T12:25:38.958Z"
+    }
+  ],
+  "page": 1,
+  "limit": 20,
+  "total": 1,
+  "total_pages": 1
+}
+```
 
 ---
 

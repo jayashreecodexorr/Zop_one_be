@@ -22,47 +22,13 @@ export const IDEMPOTENCY_HEADER = 'idempotency-key';
 
 export const IDEMPOTENCY_KEY_MAX = 200;
 
-/** Partner field names (case, "_" and "-" ignored) that fill a vehicle column; every other field is an extra detail. */
-export const VEHICLE_FIELDS = {
-  stockNumber: ['stocknumber', 'stock', 'stock_no'],
-  vin: ['vin', 'vin_number'],
-  year: ['year'],
-  make: ['make'],
-  model: ['model'],
-  trim: ['trim'],
-  advertisedPrice: ['advertised_price', 'price', 'list_price', 'selling_price'],
-  availability: ['availability', 'status'],
-  sold: ['sold'],
-  odometerKm: ['odometer_km', 'kilometres', 'kilometers', 'mileage', 'odometer', 'km'],
-  exteriorColour: ['exterior_colour', 'exterior_color', 'color', 'colour'],
-  condition: ['condition'],
-  bodyStyle: ['body_style', 'body', 'body_type'],
-  interiorColour: ['interior_colour', 'interior_color'],
-  seats: ['seats', 'seating'],
-  transmission: ['transmission'],
-  drivetrain: ['drivetrain', 'drive_train'],
-  fuelType: ['fuel_type', 'fuel'],
+/** Why a vehicle a source sent is not in the inventory. */
+export const SYNC_MESSAGE = {
+  NO_IDENTITY: 'No stock number or VIN was found; map the field that holds it',
+  SAME_VEHICLE:
+    'Another vehicle of this source has the same stock number or VIN; the newest is used',
+  NOT_COMPLETE: 'A new vehicle needs a year, make and model; map the fields that hold them',
 } as const;
 
-/** Keys tried first when a body has more than one list. */
-export const VEHICLE_LIST_KEYS = ['vehicles', 'items', 'inventory', 'data'];
-
-export const YEAR_RANGE = { min: 1900, max: 2100 } as const;
-
-/** Largest value of a PostgreSQL integer column. */
-export const SEATS_MAX = 100;
-export const INT_MAX = 2_147_483_647;
-
-export const TRUE_WORDS = ['true', 'yes', '1', 'y'];
-
-export const STATUS_WORDS = {
-  sold: ['sold', 'deliver'],
-  inTransit: ['transit'],
-  reserved: ['reserv', 'hold'],
-  unavailable: ['unavailable'],
-} as const;
-
-export const CONDITION_WORDS = {
-  new: ['new'],
-  used: ['used', 'pre', 'cpo', 'certified'],
-} as const;
+/** A slow save may take long over a far connection. */
+export const SYNC_TRANSACTION = { maxWait: 10_000, timeout: 60_000 } as const;

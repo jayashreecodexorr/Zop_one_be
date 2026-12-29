@@ -123,19 +123,20 @@ model Tenant {
   updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
-  roles        Role[]
-  locations    Location[]
-  memberships  Membership[]
-  viewSessions ViewSession[]
-  auditLogs    AuditLog[]
-  leads        Lead[]
-  customers    Customer[]
-  vehicles     Vehicle[]
-  linkedBy     LinkedAccount[]
-  apiKeys      ApiKey[]
-  teams        Team[]
-  lenders      Lender[]
-  taxProfiles  TaxProfile[]
+  roles            Role[]
+  locations        Location[]
+  memberships      Membership[]
+  viewSessions     ViewSession[]
+  auditLogs        AuditLog[]
+  leads            Lead[]
+  customers        Customer[]
+  vehicles         Vehicle[]
+  linkedBy         LinkedAccount[]
+  apiKeys          ApiKey[]
+  teams            Team[]
+  lenders          Lender[]
+  taxProfiles      TaxProfile[]
+  inventorySources InventorySource[]
 
   @@index([createdAt, id])
   @@map("tenants")
@@ -538,43 +539,117 @@ model Customer {
 
 // A vehicle in stock; the partner API and file import fill this table.
 model Vehicle {
-  id              String           @id @default(uuid()) @db.Uuid
-  dealerId        String           @map("dealer_id") @db.Uuid
-  locationId      String?          @map("location_id") @db.Uuid
-  stockNumber     String           @map("stock_number")
-  vin             String
-  year            Int
-  make            String
-  model           String
-  trim            String           @default("")
-  exteriorColour  String           @default("") @map("exterior_colour")
-  condition       VehicleCondition @default(used)
-  odometerKm      Int              @default(0) @map("odometer_km")
-  advertisedPrice Int              @default(0) @map("advertised_price")
-  imageUrl        String           @default("") @map("image_url")
-  availability    VehicleStatus    @default(in_stock)
+  id                  String           @id @default(uuid()) @db.Uuid
+  dealerId            String           @map("dealer_id") @db.Uuid
+  locationId          String?          @map("location_id") @db.Uuid
+  stockNumber         String           @map("stock_number")
+  vin                 String
+  year                Int
+  make                String
+  model               String
+  trim                String           @default("")
+  exteriorColour      String           @default("") @map("exterior_colour")
+  condition           VehicleCondition @default(used)
+  odometerKm          Int              @default(0) @map("odometer_km")
+  advertisedPrice     Int              @default(0) @map("advertised_price")
+  imageUrl            String           @default("") @map("image_url")
+  availability        VehicleStatus    @default(in_stock)
   // Specifications; null while the DMS has not sent them
-  bodyStyle       String?          @map("body_style")
-  interiorColour  String?          @map("interior_colour")
-  seats           Int?
-  transmission    String?
-  drivetrain      String?
-  fuelType        String?          @map("fuel_type")
+  bodyStyle           String?          @map("body_style")
+  interiorColour      String?          @map("interior_colour")
+  seats               Int?
+  transmission        String?
+  drivetrain          String?
+  fuelType            String?          @map("fuel_type")
   // Ordered photo links; image_url is the main one
-  photos          String[]         @default([])
+  photos              String[]         @default([])
+  engine              String?
+  doors               Int?
+  cylinders           Int?
+  // Litres
+  displacement        Float?
+  // The partner's own words, for example "Used" and "Available For Sale"
+  vehicleType         String?          @map("vehicle_type")
+  subStatus           String?          @map("sub_status")
+  description         String?
+  features            String[]         @default([])
+  // Null when no special price runs
+  specialPrice        Int?             @map("special_price")
+  isPriceHidden       Boolean?         @map("is_price_hidden")
+  hasFinancing        Boolean?         @map("has_financing")
+  hasFinancingSpecial Boolean?         @map("has_financing_special")
+  websiteUrl          String?          @map("website_url")
+  carfaxUrl           String?          @map("carfax_url")
+  // The day it came into stock; days in stock count from here
+  stockedAt           DateTime         @default(now()) @map("stocked_at") @db.Timestamptz(3)
   // Partner fields that have no column, as [{ key, value }] text pairs
-  extraDetails    Json             @default("[]") @map("extra_details")
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  extraDetails        Json             @default("[]") @map("extra_details")
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tenant   Tenant        @relation(fields: [dealerId], references: [id])
-  location Location?     @relation(fields: [locationId], references: [id])
+  tenant   Tenant            @relation(fields: [dealerId], references: [id])
+  location Location?         @relation(fields: [locationId], references: [id])
   leads    LeadVehicle[]
+  records  InventoryRecord[]
 
   @@unique([dealerId, stockNumber])
   @@index([dealerId, make])
   @@index([dealerId, vin])
+  @@index([dealerId, stockedAt])
   @@map("vehicles")
+}
+
+// A system that sends inventory to a dealership, for example its DMS. mapping tells which of its field
+// names fill a vehicle column, as { column: "path.of.field" }; other fields are found by their name.
+model InventorySource {
+  id             String    @id @default(uuid()) @db.Uuid
+  dealerId       String    @map("dealer_id") @db.Uuid
+  name           String
+  mapping        Json      @default("{}")
+  lastReceivedAt DateTime? @map("last_received_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant  Tenant            @relation(fields: [dealerId], references: [id])
+  apiKeys ApiKey[]
+  records InventoryRecord[]
+
+  @@index([dealerId, createdAt])
+  @@map("inventory_sources")
+}
+
+enum InventoryRecordStatus {
+  pending
+  saved
+  failed
+
+  @@map("inventory_record_status")
+}
+
+// The newest JSON a source sent for one vehicle, complete. A failed one has no vehicle yet and says why.
+model InventoryRecord {
+  id              String                @id @default(uuid()) @db.Uuid
+  dealerId        String                @map("dealer_id") @db.Uuid
+  sourceId        String                @map("source_id") @db.Uuid
+  // What the source calls the vehicle: its id, else the stock number or VIN
+  externalKey     String                @map("external_key")
+  vehicleId       String?               @map("vehicle_id") @db.Uuid
+  payload         Json
+  payloadHash     String                @map("payload_hash")
+  status          InventoryRecordStatus
+  message         String?
+  // When the source last changed it, if it says so; an older copy never replaces a newer one
+  sourceUpdatedAt DateTime?             @map("source_updated_at") @db.Timestamptz(3)
+  receivedAt      DateTime              @map("received_at") @db.Timestamptz(3)
+  processedAt     DateTime              @map("processed_at") @db.Timestamptz(3)
+
+  source  InventorySource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  vehicle Vehicle?        @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  @@unique([sourceId, externalKey])
+  @@index([sourceId, status, receivedAt])
+  @@index([vehicleId])
+  @@map("inventory_records")
 }
 
 enum VehicleStatus {
@@ -607,13 +682,16 @@ model ApiKey {
   keyHash    String        @unique @map("key_hash")
   scopes     ApiKeyScope[]
   createdBy  String        @map("created_by") @db.Uuid
+  // The inventory source this key sends for; made on its first inventory call
+  sourceId   String?       @map("source_id") @db.Uuid
   lastUsedAt DateTime?     @map("last_used_at") @db.Timestamptz(3)
   expiresAt  DateTime?     @map("expires_at") @db.Timestamptz(3)
   revokedAt  DateTime?     @map("revoked_at") @db.Timestamptz(3)
   createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  tenant  Tenant @relation(fields: [dealerId], references: [id])
-  creator User   @relation(fields: [createdBy], references: [id])
+  tenant  Tenant           @relation(fields: [dealerId], references: [id])
+  creator User             @relation(fields: [createdBy], references: [id])
+  source  InventorySource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
 
   @@index([dealerId, createdAt])
   @@map("api_keys")

@@ -34,6 +34,7 @@ import { TeamModule } from '@modules/team/team.module';
 import { MailModule } from '@modules/mail/mail.module';
 import { ApiKeysModule } from '@modules/partner/api-keys/api-keys.module';
 import { InvitationsModule } from '@modules/invitations/invitations.module';
+import { InventorySourcesModule } from '@modules/partner/sources/inventory-sources.module';
 import { PartnerModule } from '@modules/partner/partner.module';
 import { RolesModule } from '@modules/roles/roles.module';
 import { WorkspaceModule } from '@modules/workspace/workspace.module';
@@ -72,6 +73,7 @@ import { WorkspaceModule } from '@modules/workspace/workspace.module';
     TeamModule,
     ApiKeysModule,
     PartnerModule,
+    InventorySourcesModule,
   ],
   providers: [
     // Guards run in this order

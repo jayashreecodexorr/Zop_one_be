@@ -1,4 +1,6 @@
 import { PERMISSION } from '@common/constants';
+import { nameKey } from '@modules/partner/partner-payload.util';
+import { VEHICLE_FIELDS } from '@modules/partner/vehicle-fields.constants';
 
 const MEGABYTE = 1024 * 1024;
 const HOUR_MS = 60 * 60 * 1000;
@@ -46,6 +48,22 @@ export const IMPORT_FIELDS = {
     'advertised_price',
     'availability',
     'location',
+    'interior_colour',
+    'body_style',
+    'seats',
+    'transmission',
+    'drivetrain',
+    'fuel_type',
+    'engine',
+    'doors',
+    'displacement',
+    'odometer_unit',
+    'stock_date',
+    'sub_status',
+    'special_price',
+    'photos',
+    'description',
+    'features',
   ],
 } as const;
 
@@ -57,6 +75,40 @@ export const IMPORT_PERMISSION = {
 } as const;
 
 export const SKIP_FIELD = 'skip';
+
+const aliasesOf = (name: keyof typeof VEHICLE_FIELDS): string[] =>
+  VEHICLE_FIELDS[name].map(nameKey);
+
+/** The same names as the partner API, so a new name is added in one place only. */
+const VEHICLE_ALIASES = {
+  stock_number: aliasesOf('stockNumber'),
+  vin: aliasesOf('vin'),
+  year: aliasesOf('year'),
+  make: aliasesOf('make'),
+  model: aliasesOf('model'),
+  trim: aliasesOf('trim'),
+  exterior_colour: aliasesOf('exteriorColour'),
+  condition: aliasesOf('condition'),
+  availability: aliasesOf('availability'),
+  odometer_km: aliasesOf('odometerKm'),
+  advertised_price: aliasesOf('advertisedPrice'),
+  interior_colour: aliasesOf('interiorColour'),
+  body_style: aliasesOf('bodyStyle'),
+  seats: aliasesOf('seats'),
+  transmission: aliasesOf('transmission'),
+  drivetrain: aliasesOf('drivetrain'),
+  fuel_type: aliasesOf('fuelType'),
+  engine: aliasesOf('engine'),
+  doors: aliasesOf('doors'),
+  displacement: aliasesOf('displacement'),
+  odometer_unit: aliasesOf('odometerUnit'),
+  stock_date: aliasesOf('stockedAt'),
+  sub_status: aliasesOf('subStatus'),
+  special_price: aliasesOf('specialPrice'),
+  photos: aliasesOf('photos'),
+  description: aliasesOf('description'),
+  features: aliasesOf('features'),
+};
 
 /** Column headings that guess a field, in lower case with letters and digits only ("E-mail" → "email"). */
 export const FIELD_ALIASES: Readonly<Record<string, readonly string[]>> = {
@@ -79,35 +131,9 @@ export const FIELD_ALIASES: Readonly<Record<string, readonly string[]>> = {
   purchase_type: ['purchasetype', 'type', 'leadtype', 'dealtype', 'paymenttype'],
   vehicle: ['vehicle', 'vehicleofinterest', 'interest', 'car'],
   notes: ['note', 'notes', 'comment', 'comments', 'message', 'remarks'],
-  stock_number: ['stocknumber', 'stock', 'stockno', 'stocknum'],
-  vin: ['vin', 'vinnumber'],
-  year: ['year', 'modelyear'],
-  make: ['make', 'brand', 'manufacturer'],
-  model: ['model'],
-  trim: ['trim', 'series'],
   model_trim: ['modeltrim', 'modelandtrim'],
   location: ['location', 'store', 'branch'],
-  exterior_colour: ['exteriorcolour', 'color', 'colour', 'exteriorcolor', 'extcolor'],
-  condition: ['condition', 'newused'],
-  odometer_km: [
-    'odometerkm',
-    'kilometres',
-    'kilometers',
-    'km',
-    'kms',
-    'mileage',
-    'odometer',
-    'odo',
-  ],
-  advertised_price: [
-    'advertisedprice',
-    'price',
-    'listprice',
-    'sellingprice',
-    'askingprice',
-    'internetprice',
-  ],
-  availability: ['availability', 'status', 'stockstatus'],
+  ...VEHICLE_ALIASES,
 };
 
 /** Words in a source or type cell that pick the value; nothing found uses the default. */

@@ -21,6 +21,7 @@ export const AUDIT_ENTITY = {
   MEMBERSHIP: 'membership',
   LINKED_ACCOUNT: 'linked-account',
   API_KEY: 'api-key',
+  INVENTORY_SOURCE: 'inventory-source',
   IMPORT: 'import',
   ROLE: 'role',
   TEAM: 'team',

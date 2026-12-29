@@ -123,6 +123,8 @@ export const MESSAGES = {
     API_KEY_INVALID: 'The API key is wrong, revoked or expired',
     SCOPE_MISSING: 'This API key may not use this API',
     VEHICLES_LIST: 'Send the vehicles as a list, or as a list under one key such as vehicles',
+    MAPPING_TWICE: 'A field of the source can fill one column only',
+    SOURCE_MISSING: 'This inventory source does not exist',
     VEHICLES_COUNT: 'Send 1 to 500 vehicles',
     RECORD_CHANGED: 'Someone else changed this just now; reload it and try again',
     RECORD_MISSING: 'The linked record does not belong to this lead',

@@ -13,6 +13,7 @@ export const apiKeySelect = (dealerId: string) =>
     lastFour: true,
     scopes: true,
     createdAt: true,
+    sourceId: true,
     lastUsedAt: true,
     expiresAt: true,
     revokedAt: true,
@@ -37,6 +38,8 @@ export interface ApiKeyItem {
   prefix: string;
   lastFour: string;
   scopes: ApiKeyScope[];
+  /** The inventory source the key sends for; null before its first inventory call. */
+  sourceId: string | null;
   createdAt: Date;
   createdBy: UserSummary;
   lastUsedAt: Date | null;
@@ -61,5 +64,6 @@ export interface NewApiKey extends Omit<GeneratedKey, 'key'> {
   name: string;
   scopes: ApiKeyScope[];
   createdBy: string;
+  sourceId: string | undefined;
   expiresAt: Date | null;
 }

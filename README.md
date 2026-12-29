@@ -44,7 +44,7 @@ additive (new columns nullable or with a default, old rows filled in the same fi
 
 ### Other commands
 
-`npm run build`, `npm start`, `npm run lint`, `npm run format`, `npm run typecheck`
+`npm run build`, `npm start`, `npm run lint`, `npm run format`, `npm run typecheck`, `npm test`
 
 ## First use
 
@@ -100,12 +100,17 @@ other devices.
 - Product and partner names are never in routes or code: the name comes from `APP_NAME`, partners are "partners".
 - Partners call `/partner/*` with `Authorization: Bearer <key>`. The key's dealership (and its location) owns the data.
   401 wrong, revoked or expired key; 403 missing scope or deactivated dealership; 429 over 60 calls a minute per key
-  (counted in memory, per server); 413 over 100 KB.
+  (counted in memory, per server); 413 over 5 MB.
 - Every accepted call is first saved as it came in MongoDB (`partner_requests`, Authorization masked), then
   processed. Kept 30 days, failed calls 90 days. The same `Idempotency-Key` returns the earlier answer.
-- `POST /partner/inventory`: 1–500 vehicles as any JSON (a list, or a list under one key). Fields are found by
-  name, case ignored; every other field is saved on the vehicle as `extra_details` (text pairs, at most 50). Matched
-  by stock number, then VIN; a new vehicle needs year, make and model. Answers `{ created, updated, sold, skipped }`.
+- `POST /partner/inventory`: 1–500 vehicles as any JSON (a list, a list in a wrapper, or one vehicle), up to 5 MB.
+  Each vehicle's complete JSON is kept in `inventory_records`; the columns the CRM uses are read from it. Known field
+  names are in `vehicle-fields.constants.ts` (the CSV import uses the same list). Names of one partner go in the
+  `mapping` of its `inventory_sources` row: `PATCH /integrations/inventory-sources/{id}`, no code change.
+- A source is made by the first inventory call of a key. A new mapping marks its records `pending` and reads them again
+  in the background; a restart goes on with them. Failed vehicles keep their JSON and the reason.
+- Matched by the partner's id, then stock number, then VIN. An older `updated_at` never replaces a newer one, and the
+  same JSON again changes nothing. One sync of a dealership runs at a time (PostgreSQL advisory lock).
 - Not built yet: the key list, rotate, revoke, the on/off switch, stats, the request log API, and the leads,
   customers and deals partner endpoints.
 

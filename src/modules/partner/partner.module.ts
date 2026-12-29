@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { PartnerAuthGuard } from './partner-auth.guard';
+import { InventorySyncRepository } from './inventory-sync.repository';
+import { InventorySyncService } from './inventory-sync.service';
 import { PartnerInventoryService } from './partner-inventory.service';
 import { PartnerLogRepository } from './partner-log.repository';
 import { PartnerLogService } from './partner-log.service';
@@ -18,7 +20,9 @@ import { partnerLogSchema } from './partner.types';
     PartnerLogRepository,
     PartnerLogService,
     PartnerInventoryService,
+    InventorySyncRepository,
+    InventorySyncService,
   ],
-  exports: [PartnerLogService],
+  exports: [PartnerLogService, InventorySyncService],
 })
 export class PartnerModule {}

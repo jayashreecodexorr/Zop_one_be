@@ -40,7 +40,7 @@ const range = (min?: number, max?: number): NumberRange | undefined =>
 
 const daysAgo = (now: number, days: number): Date => new Date(now - days * LIMITS.DAY_MS);
 
-/** Days in stock count whole days since the vehicle came in, so the range turns into created dates. */
+/** Days in stock count whole days since the vehicle came into stock, so the range turns into dates. */
 const stockedRange = (now: number, minDays?: number, maxDays?: number): DateRange | undefined =>
   minDays === undefined && maxDays === undefined
     ? undefined
@@ -66,24 +66,24 @@ export const vehicleWhere = (filters: VehicleFilters, now: number): Prisma.Vehic
     ...(make ? { make: { equals: make, mode: 'insensitive' as const } } : {}),
     advertisedPrice: range(filters.minPrice, filters.maxPrice),
     odometerKm: range(filters.minKm, filters.maxKm),
-    createdAt: stockedRange(now, minDays, maxDays),
+    stockedAt: stockedRange(now, minDays, maxDays),
   };
 };
 
-/** More days in stock means an older created date, so days_in_stock sorts by createdAt the other way. */
+/** More days in stock means an older stock date, so days_in_stock sorts by stockedAt the other way. */
 export const vehicleOrder = (
   sort: ListVehiclesDto['sort'],
 ): Prisma.VehicleOrderByWithRelationInput[] => {
   const isDesc = sort?.startsWith('-') ?? true;
   const key = toCamel(sort?.replace(/^-/, '') ?? 'created_at');
-  const field = key === 'daysInStock' ? 'createdAt' : key;
+  const field = key === 'daysInStock' ? 'stockedAt' : key;
   const direction = (key === 'daysInStock') !== isDesc ? 'desc' : 'asc';
   return [{ [field]: direction }, { id: direction }];
 };
 
 export const toListItem = ({ _count, ...vehicle }: VehicleRow, now: number): VehicleListItem => ({
   ...vehicle,
-  stockedAt: vehicle.createdAt.toISOString().slice(0, ISO_DATE_LENGTH),
-  daysInStock: Math.floor((now - vehicle.createdAt.getTime()) / LIMITS.DAY_MS),
+  stockedAt: vehicle.stockedAt.toISOString().slice(0, ISO_DATE_LENGTH),
+  daysInStock: Math.floor((now - vehicle.stockedAt.getTime()) / LIMITS.DAY_MS),
   leadCount: _count.leads,
 });
