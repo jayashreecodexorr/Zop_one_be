@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { rm, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { ERROR_CODE, MESSAGES } from '@common/constants';
@@ -20,6 +20,14 @@ export class LogoService {
     const fileName = `${randomUUID()}.${extension}`;
     await writeFile(join(UPLOADS_CONFIG.directory, UPLOADS_CONFIG.logoFolder, fileName), buffer);
     return `${UPLOADS_CONFIG.logoBaseUrl}${fileName}`;
+  }
+
+  async remove(logoUrl: string | null): Promise<void> {
+    if (logoUrl?.startsWith(UPLOADS_CONFIG.logoBaseUrl)) {
+      // Only the file name, so an address with ../ cannot reach another folder
+      const file = join(UPLOADS_CONFIG.directory, UPLOADS_CONFIG.logoFolder, basename(logoUrl));
+      await rm(file, { force: true });
+    }
   }
 
   /** Undefined when the request has no file in the right field, or the file is too big. */

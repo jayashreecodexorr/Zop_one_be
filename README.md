@@ -25,20 +25,22 @@ additive (new columns nullable or with a default, old rows filled in the same fi
 
 ### Environment variables
 
-| Name                                                   | Meaning                                                                             |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `NODE_ENV`                                             | `development`, `test` or `production`. In production the refresh cookie needs HTTPS |
-| `PORT`                                                 | API port, default 4000                                                              |
-| `APP_URL`                                              | Frontend address, used for CORS and email links                                     |
-| `PUBLIC_URL`                                           | Address of this API, used in logo links. Default `http://localhost:PORT`            |
-| `SWAGGER_ENABLED`                                      | `true` shows Swagger. Use `false` in production                                     |
-| `DATABASE_URL`                                         | PostgreSQL connection                                                               |
-| `MONGO_URL`                                            | MongoDB connection. The API does not start without it                               |
-| `JWT_ACCESS_SECRET`                                    | Random secret, at least 32 characters                                               |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Mail server. Gmail needs an App Password                                            |
-| `MAIL_FROM`                                            | Sender address                                                                      |
-| `APP_NAME`                                             | Product name in emails and Swagger, default `CRM`. Never written in code            |
-| `APP_TIME_ZONE`                                        | Time zone for "today" (appointments today), default `America/Toronto`               |
+| Name                                                   | Meaning                                                                                                                              |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `NODE_ENV`                                             | `development`, `test` or `production`. In production the refresh cookie needs HTTPS                                                  |
+| `PORT`                                                 | API port, default 4000                                                                                                               |
+| `APP_URL`                                              | Frontend address, used for CORS and email links                                                                                      |
+| `PUBLIC_URL`                                           | Address of this API, used in logo links. Default `http://localhost:PORT`                                                             |
+| `SWAGGER_ENABLED`                                      | `true` shows Swagger. Use `false` in production                                                                                      |
+| `DATABASE_URL`                                         | PostgreSQL connection                                                                                                                |
+| `MONGO_URL`                                            | MongoDB connection. The API does not start without it                                                                                |
+| `JWT_ACCESS_SECRET`                                    | Random secret, at least 32 characters                                                                                                |
+| `DATA_ENCRYPTION_KEY`                                  | Encrypts SINs, licence numbers and files. 64 hex characters, the same everywhere; never change it                                    |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Mail server. Gmail needs an App Password                                                                                             |
+| `MAIL_FROM`                                            | Sender address                                                                                                                       |
+| `OWNER_PASSWORD`                                       | Optional. First password of owners created without an invite (`send_invite: false`). The same for all, so leave it out in production |
+| `APP_NAME`                                             | Product name in emails and Swagger, default `CRM`. Never written in code                                                             |
+| `APP_TIME_ZONE`                                        | Time zone for "today" (appointments today), default `America/Toronto`                                                                |
 
 ### Other commands
 
@@ -50,12 +52,13 @@ additive (new columns nullable or with a default, old rows filled in the same fi
    It works only while there is no super admin; later ones are invited from the Master Panel.
 2. Log in with `POST /auth/login`. A super admin gets the Master Panel; everyone else the dealership they used last.
 3. Upload a logo with `POST /admin/tenants/logo` (optional), then create a dealership with `POST /admin/tenants`:
-   `name` (unique), `owner` (`name`, `email`, `phone`), `logo_url`, `location` (`name`, `city`). The dealership starts
+   `name` (unique), `owner` (`name`, `email`, `phone`), `logo_url`, `location` (`name`, `street_address`, `city`, `country`, `postal_code`). The dealership starts
    as `INVITED` and the owner gets an invite link (72 hours, one use). The owner email must not be a login yet (409);
    one login works in one dealership, and others are reached through linked accounts. `PATCH /admin/tenants/{id}`
-   takes the same body and changes the dealership's location.
+   takes the same body and changes the dealership's location. With `send_invite: false` no email is sent: the
+   dealership is `ACTIVE` and the owner logs in with `OWNER_PASSWORD`.
 4. The owner opens the link: `GET /auth/invites/{token}` tells the page whether the email already has a password
-   (`has_account`). `POST /auth/accept-invite` sends `password` and `confirm_password` only when it has none. The
+   (`has_account`). `POST /auth/accept-invite` sends the token with `password` and `confirm_password` only when it has none. The
    dealership becomes `ACTIVE` and the owner logs in. `POST /admin/tenants/{id}/resend-invite` sends a new link.
 
 ## Sessions
@@ -65,7 +68,7 @@ additive (new columns nullable or with a default, old rows filled in the same fi
 - A token is one of: `platform` (Master Panel), `tenant` (one dealership) or `view` (a super admin looking at a
   dealership read-only). `POST /auth/accounts/switch` and `POST /admin/view-sessions` move the device and return a
   new access token.
-- What a device may reach is read from the database on every refresh. A suspended dealership or a deactivated user
+- What a device may reach is read from the database on every refresh. A deactivated dealership or user
   is locked out within 15 minutes.
 - Every request also checks the device's session: a logged-out device stops at once (401 AUTH_INVALID). In a
   dealership the member's role is read again, so a changed role or edited permissions count from the next request.
@@ -96,7 +99,7 @@ other devices.
   `expires_in_days` (null, 90, 365). The answer holds the full key (`pk_…`) once; only its SHA-256 hash is stored.
 - Product and partner names are never in routes or code: the name comes from `APP_NAME`, partners are "partners".
 - Partners call `/partner/*` with `Authorization: Bearer <key>`. The key's dealership (and its location) owns the data.
-  401 wrong, revoked or expired key; 403 missing scope or suspended dealership; 429 over 60 calls a minute per key
+  401 wrong, revoked or expired key; 403 missing scope or deactivated dealership; 429 over 60 calls a minute per key
   (counted in memory, per server); 413 over 100 KB.
 - Every accepted call is first saved as it came in MongoDB (`partner_requests`, Authorization masked), then
   processed. Kept 30 days, failed calls 90 days. The same `Idempotency-Key` returns the earlier answer.
@@ -223,9 +226,12 @@ src/
     admin/        Master Panel: tenants (+ logo, location), platform-users, view-sessions
     team/         My team: members, invites, disable/enable, reassign, teams
     cities/ roles/ audit/ mail/
-    crm/          leads, lead-page, opportunities, customers, inventory, imports, scope (locations a user may use)
+    crm/          leads, lead-page, opportunities, customers, inventory, imports, scope (locations a user may use),
+                  credit, appraisals, worksheets (quotes), interests (vehicles, test drives), receipts, schedule (tasks,
+                  appointments), communications, notes, records (files, activity), lead-records, lead-summary
     partner/      partner API called with an API key (raw call log in MongoDB), api-keys to create the keys
 uploads/          uploaded logos (local folder for now, not in git)
+private-files/    encrypted customer files (local folder for now, not in git)
 ```
 
 What is in `middleware/`:

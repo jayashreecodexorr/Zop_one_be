@@ -19,6 +19,8 @@ export const APP_CONFIG = {
   mongoUrl: env.MONGO_URL,
   jwtAccessSecret: env.JWT_ACCESS_SECRET,
   jwtAlgorithm: 'HS256',
+  dataEncryptionKey: env.DATA_ENCRYPTION_KEY,
+  ownerPassword: env.OWNER_PASSWORD,
   inviteUrl: `${env.APP_URL}/invite/accept`,
   swagger: {
     enabled: env.SWAGGER_ENABLED,
@@ -35,6 +37,9 @@ export const UPLOADS_CONFIG = {
   routePrefix: `/${UPLOADS_PATH}/`,
   logoFolder: 'logos',
   logoBaseUrl: `${PUBLIC_URL}/${UPLOADS_PATH}/logos/`,
+  /** Encrypted files of leads; never served as they are, only through /attachments. */
+  privateDirectory: 'private-files',
+  attachmentBaseUrl: `${PUBLIC_URL}/${API_PREFIX}/attachments/`,
 } as const;
 
 /** The connection is always encrypted: from the start on port 465, with STARTTLS on other ports. */

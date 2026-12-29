@@ -4,8 +4,12 @@ import { memberSelect, type UserSummary } from '../leads/leads.types';
 import type { CUSTOMER_FILTERS, CUSTOMER_SORTS } from './customers.constants';
 import type { z } from 'zod';
 import type { listCustomersSchema } from './dto/customer.dto';
+import type { createPreferenceSchema, updateCustomerSchema } from './dto/customer-edit.dto';
 
 export type ListCustomersDto = z.infer<typeof listCustomersSchema>;
+
+export type UpdateCustomerDto = z.infer<typeof updateCustomerSchema>;
+export type CreatePreferenceDto = z.infer<typeof createPreferenceSchema>;
 
 const CUSTOMER_BASE_SELECT = {
   id: true,
@@ -13,6 +17,12 @@ const CUSTOMER_BASE_SELECT = {
   lastName: true,
   phone: true,
   email: true,
+  mobile: true,
+  preferredChannel: true,
+  languageCode: true,
+  emailOptOut: true,
+  smsOptOut: true,
+  rowVersion: true,
 } satisfies Prisma.CustomerSelect;
 
 export const CUSTOMER_SELECT = {
@@ -30,9 +40,17 @@ export type CustomerRow = Prisma.CustomerGetPayload<{ select: typeof CUSTOMER_SE
 export interface CustomerItem {
   id: string;
   name: string;
+  firstName: string;
+  lastName: string;
   /** Empty when not known. */
   phone: string;
+  mobile: string;
   email: string;
+  preferredChannel: string | null;
+  languageCode: string | null;
+  emailOptOut: boolean;
+  smsOptOut: boolean;
+  rowVersion: number;
   leadsCount: number;
   openLeadsCount: number;
   lastActivityAt: Date;
@@ -81,6 +99,8 @@ export interface CustomerLead {
 
 /** Response of GET /customers/:id. */
 export type CustomerDetail = CustomerItem & { leads: CustomerLead[] };
+
+export type PreferenceKey = 'channel' | 'preference' | 'effectiveAt' | 'evidenceRef';
 
 export interface PersonName {
   firstName: string;

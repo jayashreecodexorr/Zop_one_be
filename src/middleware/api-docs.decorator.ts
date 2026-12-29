@@ -32,8 +32,11 @@ const snakeSchema = (node: unknown): unknown => {
   );
 };
 
+/** A date of a query becomes a Date, which JSON Schema has no word for; it is shown as any text. */
 const toSwaggerSchema = (schema: z.ZodType, io: 'input' | 'output'): SwaggerSchema =>
-  snakeSchema(z.toJSONSchema(schema, { target: 'openapi-3.0', io })) as SwaggerSchema;
+  snakeSchema(
+    z.toJSONSchema(schema, { target: 'openapi-3.0', io, unrepresentable: 'any' }),
+  ) as SwaggerSchema;
 
 /** Swagger docs built from the same Zod schemas that validate the request. */
 export function ApiDocs({ summary, body, query }: ApiDocsOptions): MethodDecorator {

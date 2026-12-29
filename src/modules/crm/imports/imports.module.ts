@@ -27,5 +27,6 @@ import { VehicleImportService } from './vehicle-import.service';
     CustomerImportService,
     VehicleImportService,
   ],
+  exports: [ImportsService],
 })
 export class ImportsModule {}

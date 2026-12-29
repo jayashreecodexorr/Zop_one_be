@@ -115,6 +115,8 @@ export const LEAD_WORDS = {
   source: [
     ['meta_ads', ['facebook', 'meta', 'instagram']],
     ['google_ads', ['google', 'adwords']],
+    ['autotrader', ['autotrader', 'auto trader']],
+    ['cargurus', ['cargurus', 'car gurus']],
     ['website', ['web', 'site', 'online', 'internet']],
     ['walk_in', ['walk']],
     ['phone_up', ['phone', 'call']],

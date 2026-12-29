@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
+import { passwordSchema } from '@common/utils/password.util';
 import type { Env, SeedEnv } from './env.types';
 
 const ENV_FILE = '.env';
@@ -26,6 +27,13 @@ export const envSchema = z.object({
   SMTP_USER: z.string().min(1),
   SMTP_PASSWORD: z.string().min(1),
   MAIL_FROM: z.email(),
+  /** Encrypts SINs, licence numbers and private files: 32 bytes as 64 hex characters. Never change it later. */
+  DATA_ENCRYPTION_KEY: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/i, 'Must be 64 hex characters')
+    .optional(),
+  /** First password of owners created without an invite. Leave it out to allow only invites. */
+  OWNER_PASSWORD: passwordSchema.optional(),
   /** Address of this API, used in links to uploaded files. Default: http://localhost:PORT */
   PUBLIC_URL: z
     .url()

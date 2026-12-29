@@ -88,6 +88,6 @@ export const addLead = (
     actorId,
     type: LeadLogType.status,
     fromStatus: null,
-    status: LeadStatus.open,
+    status: LeadStatus.not_contacted,
   });
 };

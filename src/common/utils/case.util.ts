@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client';
+
 /**
  * The API speaks snake_case (the field dictionary's keys); the code inside uses camelCase.
  * Only plain identifier keys change, so data keys like "leads.viewAll", ids or "OWNER" stay as they are.
@@ -24,6 +26,10 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 const renameKeys = (value: unknown, rename: (key: string) => string): unknown => {
   if (Array.isArray(value)) {
     return value.map((item) => renameKeys(item, rename));
+  }
+  // Money and rates leave the API as numbers
+  if (Prisma.Decimal.isDecimal(value)) {
+    return value.toNumber();
   }
   if (!isPlainObject(value)) {
     return value;

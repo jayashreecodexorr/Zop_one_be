@@ -71,6 +71,11 @@ export class PartnerLogService {
       : null;
   }
 
+  /** The calls of a dealership that is deleted. */
+  removeAll(dealerId: string): Promise<void> {
+    return this.logRepository.removeAll(dealerId);
+  }
+
   private reason({ message, details }: AppException): string {
     return typeof details === 'string' ? `${message}: ${details}` : message;
   }

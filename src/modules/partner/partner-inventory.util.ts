@@ -4,6 +4,7 @@ import { AppException } from '@common/utils/app.exception';
 import {
   CONDITION_WORDS,
   INT_MAX,
+  SEATS_MAX,
   STATUS_WORDS,
   TRUE_WORDS,
   VEHICLE_FIELDS,
@@ -46,6 +47,9 @@ const statusOf = (status: unknown, sold: unknown): VehicleStatus | undefined => 
   if (TRUE_WORDS.includes(textOf(sold).toLowerCase()) || has(text, STATUS_WORDS.sold)) {
     return VehicleStatus.sold;
   }
+  if (has(text, STATUS_WORDS.unavailable) || has(text, STATUS_WORDS.reserved)) {
+    return has(text, STATUS_WORDS.reserved) ? VehicleStatus.reserved : VehicleStatus.unavailable;
+  }
   if (has(text, STATUS_WORDS.inTransit)) {
     return VehicleStatus.in_transit;
   }
@@ -84,6 +88,12 @@ export const toVehicleInput = (item: unknown): VehicleInput | null => {
     odometerKm: numberOf(field('odometerKm')),
     advertisedPrice: numberOf(field('advertisedPrice')),
     availability: statusOf(field('availability'), field('sold')),
+    bodyStyle: shortText(field('bodyStyle')),
+    interiorColour: shortText(field('interiorColour')),
+    seats: numberOf(field('seats'), 1, SEATS_MAX),
+    transmission: shortText(field('transmission')),
+    drivetrain: shortText(field('drivetrain')),
+    fuelType: shortText(field('fuelType')),
   };
   return stockNumber ? { ...input, extraDetails: extraDetailsOf(item, used) } : null;
 };

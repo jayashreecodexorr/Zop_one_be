@@ -16,9 +16,46 @@ export const LEAD_SOURCES = [
   'walk_in',
   'phone_up',
   'referral',
+  'autotrader',
+  'cargurus',
+  'other',
 ] as const;
-export const LEAD_STATUSES = ['open', 'working', 'nurture', 'sold', 'lost', 'junk'] as const;
-export const LEAD_TYPES = ['finance', 'lease', 'cash'] as const;
+/** The 19 choices of the dictionary in their order, then four of older leads. */
+export const LEAD_STATUSES = [
+  'not_contacted',
+  'follow_up_required',
+  'returning_later',
+  'attempted_1',
+  'attempted_2',
+  'attempted_3',
+  'attempted_4',
+  'working',
+  'junk_lead',
+  'vehicle_not_available',
+  'budget_too_low',
+  'in_finance',
+  'pre_qualified',
+  'not_qualified',
+  'bought_elsewhere',
+  'sold',
+  'only_sell',
+  'acquired',
+  'appointment_booked',
+  'open',
+  'nurture',
+  'lost',
+  'junk',
+] as const;
+/** Hidden from the lists unless the status filter asks for them. */
+export const JUNK_STATUSES = ['junk', 'junk_lead'] as const;
+/** Nobody reached the customer yet; the first contact makes the lead working. */
+export const NEW_STATUSES: readonly string[] = ['open', 'not_contacted'];
+/** retail, wholesale…; cash or finance is purchase_type. */
+export const LEAD_KINDS = ['retail', 'wholesale', 'only_sell', 'other'] as const;
+export const YES_NO = ['yes', 'no', 'undecided'] as const;
+export const PAYMENT_FREQUENCIES = ['weekly', 'bi_weekly', 'monthly'] as const;
+export const CONVERSATION_STATES = ['open', 'closed'] as const;
+export const LEAD_TYPES = ['finance', 'lease', 'cash', 'undecided'] as const;
 export const JOURNEY_STAGES = [
   'created',
   'contacted',
@@ -32,7 +69,15 @@ export const JOURNEY_STAGES = [
 export const START_STAGES = JOURNEY_STAGES.filter((stage) => stage !== 'sold');
 /** Only retail for now; fleet buyers may come back later. */
 export const CUSTOMER_KINDS = ['retail'] as const;
-export const TIMEFRAMES = ['this_week', 'this_month', 'three_months', 'browsing'] as const;
+export const TIMEFRAMES = [
+  'today',
+  'this_week',
+  'this_month',
+  'three_months',
+  'later',
+  'undecided',
+  'browsing',
+] as const;
 export const LEAD_TABS = [
   'all',
   'mine',
@@ -49,6 +94,8 @@ export const LEAD_LIMITS = {
   VEHICLES_MAX: 10,
   NOTE_MAX: 2000,
   CAMPAIGN_MAX: 120,
+  SOCIAL_ID_MAX: 128,
+  BDC_MAX: 10,
   /** Dollars; above any car deal, to stop typing mistakes. */
   AMOUNT_MAX: 10_000_000,
 } as const;

@@ -27,7 +27,14 @@ export const WORK_FIELDS = [
 ] as const;
 
 /** Leads closed by these statuses accept only edits, for example to reopen them; sold never changes. */
-export const CLOSED_STATUSES = ['sold', 'lost', 'junk'] as const;
+export const CLOSED_STATUSES = [
+  'sold',
+  'acquired',
+  'lost',
+  'junk',
+  'junk_lead',
+  'bought_elsewhere',
+] as const;
 
 /** The order of the journey; a stage only moves forward by itself. */
 export const STAGE_ORDER: readonly string[] = JOURNEY_STAGES;
@@ -72,6 +79,14 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = {
   profile: 'budget',
   tradeIn: 'trade-in',
   isAgreed: 'trade-in agreement',
+  subsource: 'subsource',
+  leadType: 'lead type',
+  financeAdvisorId: 'finance advisor',
+  hasTrade: 'trade',
+  cosignerAvailable: 'co-signer',
+  storeVisitDate: 'store visit date',
+  beBackAt: 'be-back time',
+  conversationState: 'conversation',
 };
 
 export const LEAD_PAGE_LIMITS = {
@@ -79,3 +94,21 @@ export const LEAD_PAGE_LIMITS = {
   PURPOSE_MAX: 200,
   REASON_MAX: 500,
 } as const;
+
+/** Columns an edit saves as they come. */
+export const PLAIN_KEYS = [
+  'storeId',
+  'source',
+  'campaign',
+  'purchaseType',
+  'subsource',
+  'leadType',
+  'financeAdvisorId',
+  'paymentFrequency',
+  'maxBiweeklyBudget',
+  'hasTrade',
+  'cosignerAvailable',
+  'storeVisitDate',
+  'beBackAt',
+  'conversationState',
+] as const;

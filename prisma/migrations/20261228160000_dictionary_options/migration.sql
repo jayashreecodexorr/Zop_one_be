@@ -1,0 +1,36 @@
+-- More options of the field dictionary. In their own migration: PostgreSQL cannot use a new enum value
+-- in the transaction that adds it.
+ALTER TYPE "lead_status" ADD VALUE 'not_contacted';
+ALTER TYPE "lead_status" ADD VALUE 'follow_up_required';
+ALTER TYPE "lead_status" ADD VALUE 'returning_later';
+ALTER TYPE "lead_status" ADD VALUE 'attempted_1';
+ALTER TYPE "lead_status" ADD VALUE 'attempted_2';
+ALTER TYPE "lead_status" ADD VALUE 'attempted_3';
+ALTER TYPE "lead_status" ADD VALUE 'attempted_4';
+ALTER TYPE "lead_status" ADD VALUE 'junk_lead';
+ALTER TYPE "lead_status" ADD VALUE 'vehicle_not_available';
+ALTER TYPE "lead_status" ADD VALUE 'budget_too_low';
+ALTER TYPE "lead_status" ADD VALUE 'in_finance';
+ALTER TYPE "lead_status" ADD VALUE 'pre_qualified';
+ALTER TYPE "lead_status" ADD VALUE 'not_qualified';
+ALTER TYPE "lead_status" ADD VALUE 'bought_elsewhere';
+ALTER TYPE "lead_status" ADD VALUE 'only_sell';
+ALTER TYPE "lead_status" ADD VALUE 'acquired';
+ALTER TYPE "lead_status" ADD VALUE 'appointment_booked';
+ALTER TYPE "lead_source" ADD VALUE 'autotrader';
+ALTER TYPE "lead_source" ADD VALUE 'cargurus';
+ALTER TYPE "lead_source" ADD VALUE 'other';
+ALTER TYPE "lead_type" ADD VALUE 'undecided';
+ALTER TYPE "timeframe" ADD VALUE 'today';
+ALTER TYPE "timeframe" ADD VALUE 'later';
+ALTER TYPE "timeframe" ADD VALUE 'undecided';
+ALTER TYPE "requested_item_key" ADD VALUE 'job_letter';
+ALTER TYPE "requested_item_key" ADD VALUE 'bank_statement';
+ALTER TYPE "requested_item_key" ADD VALUE 'credit_consent';
+ALTER TYPE "requested_item_key" ADD VALUE 'identity_document';
+ALTER TYPE "requested_item_key" ADD VALUE 'other';
+ALTER TYPE "requested_item_status" ADD VALUE 'verified';
+ALTER TYPE "requested_item_status" ADD VALUE 'rejected';
+ALTER TYPE "requested_item_status" ADD VALUE 'waived';
+ALTER TYPE "vehicle_status" ADD VALUE 'reserved';
+ALTER TYPE "vehicle_status" ADD VALUE 'unavailable';

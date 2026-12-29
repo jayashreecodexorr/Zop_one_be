@@ -6,18 +6,21 @@ import type { ItemStatus, LeadChangeSet, LeadState, RequestedItemsDto } from './
 /** Missing removes the row; requested and received keep the time of the change. */
 const itemWrite =
   (key: RequestedItemKey, status: ItemStatus): LeadChangeSet['extra'][number] =>
-  (tx, leadId) => {
+  async (tx, leadId) => {
     if (status === 'missing') {
-      return tx.leadRequestedItem.deleteMany({ where: { leadId, documentType: key } });
+      await tx.leadRequestedItem.deleteMany({ where: { leadId, documentType: key } });
+      return;
     }
     const now = new Date();
     const times =
       status === 'requested' ? { requestedAt: now, receivedAt: null } : { receivedAt: now };
-    return tx.leadRequestedItem.upsert({
-      where: { leadId_documentType: { leadId, documentType: key } },
-      create: { leadId, documentType: key, status, ...times },
-      update: { status, ...times },
+    const { count } = await tx.leadRequestedItem.updateMany({
+      where: { leadId, documentType: key },
+      data: { status, reason: null, ...times },
     });
+    if (!count) {
+      await tx.leadRequestedItem.create({ data: { leadId, documentType: key, status, ...times } });
+    }
   };
 
 /** Requested documents (asked again too) go in one email; returns their labels. */

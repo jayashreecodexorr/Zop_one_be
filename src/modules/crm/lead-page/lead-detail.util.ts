@@ -1,18 +1,9 @@
 import { LIMITS } from '@common/constants';
 import { toLeadListItem, toUserSummary } from '../leads/leads.util';
-import { ENGAGEMENT_HOURS, ITEM_KEYS } from './lead-page.constants';
-import type {
-  DetailLookups,
-  Engagement,
-  LeadDetail,
-  LeadDetailRow,
-  LogEntry,
-  LogRow,
-  RequestedItem,
-} from './lead-page.types';
-
-/** Entries with no person, for example from a partner or a job. */
-const SYSTEM_AUTHOR = 'System';
+import { itemsOf, SYSTEM_AUTHOR, toLogEntry } from './lead-log.util';
+import { fieldsOf, milestonesOf } from './lead-fields.util';
+import { ENGAGEMENT_HOURS } from './lead-page.constants';
+import type { DetailLookups, Engagement, LeadDetail, LeadDetailRow } from './lead-page.types';
 
 export const engagementOf = (lastReplyAt: Date | null, now: Date): Engagement => {
   if (!lastReplyAt) {
@@ -25,36 +16,15 @@ export const engagementOf = (lastReplyAt: Date | null, now: Date): Engagement =>
   return hours <= ENGAGEMENT_HOURS.COOLING ? 'cooling' : 'cold';
 };
 
-/** Every document in a fixed order; a key with no row is missing. The payoff only with a trade-in. */
-const itemsOf = (row: LeadDetailRow): RequestedItem[] => {
-  const statuses = new Map(
-    row.requestedItems.map(({ documentType, status }) => [documentType, status]),
-  );
-  return ITEM_KEYS.filter((key) => key !== 'trade_payoff' || row.tradeIn || statuses.has(key)).map(
-    (key) => ({ documentType: key, status: statuses.get(key) ?? 'missing' }),
-  );
-};
-
-const toLogEntry = (log: LogRow, { people }: DetailLookups): LogEntry => {
-  const base = {
-    id: log.id,
-    type: log.type,
-    author: log.actor?.name ?? SYSTEM_AUTHOR,
-    at: log.createdAt,
-  };
-  switch (log.type) {
-    case 'status':
-      return { ...base, from: log.fromStatus, ...(log.status ? { status: log.status } : {}) };
-    case 'journey':
-      return { ...base, ...(log.stage ? { stage: log.stage } : {}) };
-    case 'event':
-      return { ...base, ...(log.event ? { event: log.event } : {}), detail: log.detail };
-    case 'assigned':
-      return { ...base, assignees: log.assigneeIds.flatMap((id) => people.get(id) ?? []) };
-    default:
-      return base;
-  }
-};
+const vehiclesOf = (row: LeadDetailRow, lookups: DetailLookups): LeadDetail['vehicles'] =>
+  row.vehicles.map(({ id, name, isPrimary, inventoryVehicleId, status, _count }) => ({
+    vehicleInterestId: id,
+    status,
+    name,
+    isPrimary,
+    inventory: (inventoryVehicleId && lookups.vehicles.get(inventoryVehicleId)) || null,
+    quotesCount: _count.worksheets,
+  }));
 
 export const toLeadDetail = (row: LeadDetailRow, lookups: DetailLookups, now: Date): LeadDetail => {
   const [pinned] = row.notes;
@@ -64,18 +34,15 @@ export const toLeadDetail = (row: LeadDetailRow, lookups: DetailLookups, now: Da
     dealership: row.tenant.name,
     customerId: row.customerId,
     bdcAgent: row.bdcAgent ? toUserSummary(row.bdcAgent) : null,
-    vehicles: row.vehicles.map(({ name, isPrimary, inventoryVehicleId }) => ({
-      name,
-      isPrimary,
-      inventory: (inventoryVehicleId && lookups.vehicles.get(inventoryVehicleId)) || null,
-      quotesCount: 0,
-    })),
+    vehicles: vehiclesOf(row, lookups),
     pinnedNote: pinned
       ? { body: pinned.body, author: pinned.author?.name ?? SYSTEM_AUTHOR, at: pinned.createdAt }
       : null,
     extraDetails: row.extraDetails,
-    inquiriesCount: 0,
-    tasksCount: 0,
+    fields: fieldsOf(row),
+    milestones: milestonesOf(row),
+    inquiriesCount: row._count.inquiries,
+    tasksCount: row._count.tasks,
     notesCount: row._count.notes,
     deliveryStage: null,
     isInShowroom: row.isInShowroom,
@@ -91,7 +58,7 @@ export const toLeadDetail = (row: LeadDetailRow, lookups: DetailLookups, now: Da
       maxDownPayment: row.maxDownPayment,
       purchaseTimeframe: row.purchaseTimeframe,
     },
-    credit: null,
+    credit: row.credit,
     tradeIn: row.tradeIn,
     requestedItems: itemsOf(row),
   };

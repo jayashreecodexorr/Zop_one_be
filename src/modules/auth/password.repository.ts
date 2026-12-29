@@ -61,6 +61,13 @@ export class PasswordRepository {
     return link?.otpHash ?? null;
   }
 
+  async giveBackOtpAttempt(tokenHash: string): Promise<void> {
+    await this.prisma.passwordToken.updateMany({
+      where: { tokenHash, otpAttempts: { gt: 0 } },
+      data: { otpAttempts: { decrement: 1 } },
+    });
+  }
+
   /** Saves the password of a verified OTP and logs out all devices. False when the OTP was used meanwhile. */
   confirmReset(tokenHash: string, otpHash: string, passwordHash: string): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {

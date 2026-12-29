@@ -1,4 +1,5 @@
 import { ERROR_CODE, MESSAGES } from '@common/constants';
+import { today } from '@common/utils/day.util';
 import { AppException } from '@common/utils/app.exception';
 import type { LeadChanges } from './lead-change.util';
 import { AUTO_ACTIONS } from './lead-page.constants';
@@ -17,8 +18,11 @@ export const visit = (lead: LeadState, showroom: ShowroomDto, changes: LeadChang
       isInShowroom: true,
       isBeBack: false,
       isMissedAppointment: false,
-      ...(lead.appointmentAt ? { isAppointmentConfirmed: true } : {}),
+      storeVisitDate: today(),
     });
+    if (lead.appointmentAt) {
+      changes.appointment('checked_in');
+    }
     changes.event('checked_in');
     changes.advance('visit');
     endConfirmCall(lead, changes, 'action_done');
@@ -27,8 +31,14 @@ export const visit = (lead: LeadState, showroom: ShowroomDto, changes: LeadChang
   if (!lead.isInShowroom) {
     throw refuse(MESSAGES.DETAIL.NOT_CHECKED_IN);
   }
-  changes.update({ isInShowroom: false, isBeBack: true });
-  changes.clearAppointment();
+  changes.update({
+    isInShowroom: false,
+    isBeBack: true,
+    beBackAt: new Date(showroom.callBackAt),
+  });
+  if (lead.appointmentAt) {
+    changes.appointment('completed');
+  }
   if (showroom.hadTestDrive) {
     changes.advance('test_drive');
   }
@@ -36,11 +46,8 @@ export const visit = (lead: LeadState, showroom: ShowroomDto, changes: LeadChang
     changes.advance('numbers');
   }
   changes.event('checked_out');
-  changes.nextAction({
-    type: 'call',
-    title: AUTO_ACTIONS.BE_BACK,
-    dueAt: new Date(showroom.callBackAt),
-  });
+  const dueAt = new Date(showroom.callBackAt);
+  changes.nextAction({ type: 'call', title: AUTO_ACTIONS.BE_BACK, dueAt }, true);
 };
 
 /** Mark as Sold: the lead closes with its primary vehicle (none is fine); the DMS makes the deal. */
@@ -54,8 +61,18 @@ export const sell = (lead: LeadState, vehicleId: string | null, changes: LeadCha
     isBeBack: false,
     isMissedAppointment: false,
   });
-  changes.clearAppointment();
+  if (lead.appointmentAt) {
+    changes.appointment(lead.isInShowroom ? 'completed' : 'cancelled');
+  }
   changes.nextAction(null);
+  if (vehicleId) {
+    changes.also((tx, leadId) =>
+      tx.leadVehicle.updateMany({
+        where: { leadId, inventoryVehicleId: vehicleId },
+        data: { status: 'purchased' },
+      }),
+    );
+  }
   changes.advance('sold');
   changes.setStatus('sold');
 };

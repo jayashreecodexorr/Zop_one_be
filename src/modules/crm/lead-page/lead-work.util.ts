@@ -1,5 +1,6 @@
 import { ERROR_CODE, MESSAGES } from '@common/constants';
 import { AppException } from '@common/utils/app.exception';
+import { NEW_STATUSES } from '../leads/leads.constants';
 import type { LeadChanges } from './lead-change.util';
 import { CLOSED_STATUSES, CONTACT_CHANNELS, WORK_FIELDS } from './lead-page.constants';
 import type { LeadState, NextActionDto, UpdateLeadDto, VehicleChoice } from './lead-page.types';
@@ -37,7 +38,7 @@ const saveNextAction = (
   }
   if (done && done !== 'task') {
     changes.update({ lastActivityAt: new Date(), lastActivityChannel: CONTACT_CHANNELS[done] });
-    if (changes.currentStatus === 'open') {
+    if (NEW_STATUSES.includes(changes.currentStatus)) {
       changes.setStatus('working');
     }
     changes.advance('contacted');

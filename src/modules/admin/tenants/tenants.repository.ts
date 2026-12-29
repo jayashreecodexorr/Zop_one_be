@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { MembershipStatus, type Prisma, type TenantStatus } from '@prisma/client';
+import { MembershipStatus, type Prisma, TenantStatus } from '@prisma/client';
 import type { PageArgs } from '@common/types/pagination.types';
 import { toPageQuery } from '@common/utils/pagination.util';
 import { cleanName, toNameKey } from '@common/utils/text.util';
@@ -63,6 +63,15 @@ export class TenantsRepository {
     ]);
   }
 
+  async countByStatus(): Promise<Map<TenantStatus, number>> {
+    const rows = await this.prisma.tenant.groupBy({
+      by: ['status'],
+      where: NOT_DELETED,
+      _count: true,
+    });
+    return new Map(rows.map(({ status, _count: count }) => [status, count]));
+  }
+
   findItem(id: string): Promise<TenantRow | null> {
     return this.prisma.tenant.findFirst({
       where: { id, ...NOT_DELETED },
@@ -114,6 +123,35 @@ export class TenantsRepository {
     });
   }
 
+  /** Without an invite: the dealership and its owner are active, and the owner gets this password. */
+  async createActive(
+    dto: TenantDto,
+    ownerRoleId: string,
+    passwordHash: string,
+  ): Promise<TenantRow> {
+    const [tenant] = await this.prisma.$transaction([
+      this.prisma.tenant.create({
+        data: {
+          ...tenantColumns(dto),
+          status: TenantStatus.ACTIVE,
+          locations: { create: locationData(dto.location) },
+          memberships: {
+            create: {
+              status: MembershipStatus.ACTIVE,
+              allLocations: true,
+              role: { connect: { id: ownerRoleId } },
+              user: ownerUser(dto),
+            },
+          },
+        },
+        select: TENANT_SELECT,
+      }),
+      // Also for a person left over from a deleted dealership, whose old password is unknown here
+      this.prisma.user.update({ where: { email: dto.owner.email }, data: { passwordHash } }),
+    ]);
+    return tenant;
+  }
+
   /** Changes the location of locationId (added when missing). With ownerChange the invite moves to the new email. */
   update(
     { id, locationId }: TenantTarget,
@@ -154,15 +192,5 @@ export class TenantsRepository {
       where: { id: membershipId },
       data: { invitations: replaceInvites(invite) },
     });
-  }
-
-  /** Clears the name so it can be used again, and stops open invites. */
-  async softDelete(id: string): Promise<void> {
-    await this.prisma.$transaction([
-      this.prisma.tenant.update({ where: { id }, data: { deletedAt: new Date(), nameKey: null } }),
-      this.prisma.invitation.deleteMany({
-        where: { acceptedAt: null, membership: { dealerId: id } },
-      }),
-    ]);
   }
 }

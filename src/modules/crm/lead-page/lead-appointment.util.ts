@@ -27,12 +27,8 @@ export const bookAppointment = (
     const dueAt = Math.max(Date.now(), new Date(startsAt).getTime() - LIMITS.DAY_MS);
     changes.nextAction({ type: 'call', title: AUTO_ACTIONS.CONFIRM, dueAt: new Date(dueAt) }, true);
   }
-  changes.update({
-    appointmentAt: new Date(startsAt),
-    appointmentPurpose: purpose,
-    isAppointmentConfirmed: false,
-    isMissedAppointment: false,
-  });
+  changes.appointment({ startsAt: new Date(startsAt), purpose });
+  changes.update({ isMissedAppointment: false });
   changes.event(lead.appointmentAt ? 'appointment_moved' : 'appointment_booked', purpose);
   changes.advance('appointment');
 };
@@ -47,13 +43,12 @@ export const setAppointment = (
     throw new AppException(ERROR_CODE.INVALID_STATE, MESSAGES.DETAIL.NO_APPOINTMENT);
   }
   const purpose = lead.appointmentPurpose;
+  changes.appointment(status);
   if (status === 'confirmed') {
-    changes.update({ isAppointmentConfirmed: true });
     changes.event('appointment_confirmed', purpose);
     endConfirmCall(lead, changes, 'action_done');
     return;
   }
-  changes.clearAppointment();
   if (status === 'cancelled') {
     changes.event('appointment_cancelled', purpose);
     endConfirmCall(lead, changes, 'next_action_removed');
@@ -61,5 +56,5 @@ export const setAppointment = (
   }
   changes.update({ isMissedAppointment: true });
   changes.event('no_show', purpose);
-  changes.nextAction({ type: 'call', title: AUTO_ACTIONS.REBOOK, dueAt: new Date() });
+  changes.nextAction({ type: 'call', title: AUTO_ACTIONS.REBOOK, dueAt: new Date() }, true);
 };

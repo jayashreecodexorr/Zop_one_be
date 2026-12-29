@@ -10,11 +10,13 @@ import type { forgotPasswordSchema } from './dto/forgot-password.dto';
 import type { loginSchema } from './dto/login.dto';
 import type { resetPasswordSchema } from './dto/reset-password.dto';
 import type { signupSchema } from './dto/signup.dto';
+import type { verifyResetCodeSchema } from './dto/verify-reset-code.dto';
 
 export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
 export type ForgotPasswordDto = z.infer<typeof forgotPasswordSchema>;
 export type LoginDto = z.infer<typeof loginSchema>;
 export type ResetPasswordDto = z.infer<typeof resetPasswordSchema>;
+export type VerifyResetCodeDto = z.infer<typeof verifyResetCodeSchema>;
 export type SignupDto = z.infer<typeof signupSchema>;
 
 export interface ClientInfo {
@@ -90,8 +92,16 @@ export interface CurrentUserProfile {
   email: string;
   name: string;
   roleKey: string;
+  /** Shown next to the name. */
+  roleName: string;
+  permissions: string[];
   tenant: { id: string; name: string; status: TenantStatus } | null;
   isReadOnly: boolean;
+}
+
+/** An emailed OTP and the seconds it works. */
+export interface CodeSent {
+  expiresIn: number;
 }
 
 export interface NewSuperAdmin {

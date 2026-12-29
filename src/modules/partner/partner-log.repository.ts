@@ -53,4 +53,8 @@ export class PartnerLogRepository {
       .lean();
     return earlier?.responseBody ?? null;
   }
+
+  async removeAll(dealerId: string): Promise<void> {
+    await this.logs.deleteMany({ dealerId });
+  }
 }

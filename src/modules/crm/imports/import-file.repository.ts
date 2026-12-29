@@ -22,4 +22,8 @@ export class ImportFileRepository {
   async remove(id: string): Promise<void> {
     await this.files.deleteOne({ _id: id });
   }
+
+  async removeAll(dealerId: string): Promise<void> {
+    await this.files.deleteMany({ dealerId });
+  }
 }

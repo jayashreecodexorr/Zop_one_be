@@ -8,8 +8,11 @@ export const toLocationItem = ({ city, ...location }: LocationRow): LocationItem
 });
 
 /** Columns of a location to create or change; the city is linked or added. */
-export const locationData = ({ name, city }: LocationDto) => ({
+export const locationData = ({ name, streetAddress, city, country, postalCode }: LocationDto) => ({
   name: cleanName(name),
   nameKey: toNameKey(name),
+  streetAddress: cleanName(streetAddress),
   city: cityInput(city),
+  country: cleanName(country),
+  postalCode: cleanName(postalCode),
 });

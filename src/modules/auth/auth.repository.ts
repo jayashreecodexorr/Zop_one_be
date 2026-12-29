@@ -25,7 +25,10 @@ export class AuthRepository {
         where: { id: userId },
         select: { id: true, email: true, name: true },
       }),
-      this.prisma.role.findUnique({ where: { id: roleId }, select: { key: true } }),
+      this.prisma.role.findUnique({
+        where: { id: roleId },
+        select: { key: true, name: true, permissions: true },
+      }),
       dealerId
         ? this.prisma.tenant.findUnique({
             where: { id: dealerId },
@@ -33,7 +36,11 @@ export class AuthRepository {
           })
         : null,
     ]);
-    return user && role ? { ...user, roleKey: role.key, tenant } : null;
+    if (!user || !role) {
+      return null;
+    }
+    const { key: roleKey, name: roleName, permissions } = role;
+    return { ...user, roleKey, roleName, permissions, tenant };
   }
 
   /**

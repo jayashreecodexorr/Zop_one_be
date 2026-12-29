@@ -11,7 +11,12 @@ import {
   hashToken,
 } from '@common/utils/token.util';
 import { MailService } from '@modules/mail/mail.service';
-import type { ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto } from './auth.types';
+import type {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+  VerifyResetCodeDto,
+} from './auth.types';
 import { PasswordRepository } from './password.repository';
 
 @Injectable()
@@ -41,15 +46,15 @@ export class PasswordService {
     return token;
   }
 
+  /** Checks the OTP before the new password is asked. A right OTP does not use up a try. */
+  async verifyCode(dto: VerifyResetCodeDto): Promise<void> {
+    await this.checkOtp(dto);
+    await this.passwordRepository.giveBackOtpAttempt(hashToken(dto.token));
+  }
+
   async reset({ token, otp, password }: ResetPasswordDto): Promise<void> {
     const tokenHash = hashToken(token);
-    const expected = await this.passwordRepository.takeOtpAttempt(tokenHash);
-    if (!expected) {
-      throw new AppException(ERROR_CODE.OTP_EXPIRED);
-    }
-    if (expected !== hashOtp(otp, token)) {
-      throw new AppException(ERROR_CODE.OTP_INVALID);
-    }
+    const expected = await this.checkOtp({ token, otp });
     const passwordHash = await hashPassword(password);
     if (!(await this.passwordRepository.confirmReset(tokenHash, expected, passwordHash))) {
       throw new AppException(ERROR_CODE.OTP_EXPIRED);
@@ -71,5 +76,17 @@ export class PasswordService {
       throw new AppException(ERROR_CODE.VALIDATION_FAILED, MESSAGES.DETAIL.PASSWORD_SAME);
     }
     await this.passwordRepository.change(userId, await hashPassword(newPassword), sessionId);
+  }
+
+  /** Counts the try and returns the hash of the right OTP. */
+  private async checkOtp({ token, otp }: VerifyResetCodeDto): Promise<string> {
+    const expected = await this.passwordRepository.takeOtpAttempt(hashToken(token));
+    if (!expected) {
+      throw new AppException(ERROR_CODE.OTP_EXPIRED);
+    }
+    if (expected !== hashOtp(otp, token)) {
+      throw new AppException(ERROR_CODE.OTP_INVALID);
+    }
+    return expected;
   }
 }

@@ -12,7 +12,13 @@ export const INVENTORY_API = {
 
 export const VEHICLE_CONDITIONS = ['new', 'used'] as const;
 
-export const VEHICLE_STATUSES = ['in_stock', 'in_transit', 'sold'] as const;
+export const VEHICLE_STATUSES = [
+  'in_stock',
+  'in_transit',
+  'reserved',
+  'sold',
+  'unavailable',
+] as const;
 
 /** Field names as the API sends them (snake_case). */
 const SORT_KEYS = [

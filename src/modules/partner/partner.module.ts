@@ -19,5 +19,6 @@ import { partnerLogSchema } from './partner.types';
     PartnerLogService,
     PartnerInventoryService,
   ],
+  exports: [PartnerLogService],
 })
 export class PartnerModule {}

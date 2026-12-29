@@ -5,6 +5,8 @@ import { hashPassword } from '@common/utils/password.util';
 import { hashToken } from '@common/utils/token.util';
 import { AUDIT_ACTION, AUDIT_ENTITY } from '@modules/audit/audit.constants';
 import { AuditService } from '@modules/audit/audit.service';
+import type { ClientInfo, TokenPair } from '@modules/auth/auth.types';
+import { SessionService } from '@modules/auth/session.service';
 import { InvitationsRepository } from './invitations.repository';
 import type { AcceptInviteDto, InviteInfo, OpenInvite } from './invitations.types';
 
@@ -13,22 +15,25 @@ export class InvitationsService {
   constructor(
     private readonly invitationsRepository: InvitationsRepository,
     private readonly auditService: AuditService,
+    private readonly sessionService: SessionService,
   ) {}
 
   async get(token: string): Promise<InviteInfo> {
     const { membership } = await this.findOpen(token);
-    const { user, tenant, role } = membership;
+    const { user, tenant } = membership;
     return {
       tenantName: tenant?.name ?? null,
-      // The owner invite greets the contact the super admin typed; a team invite greets the member
-      name: (role.isLocked && tenant?.ownerName) || user.name,
+      name: this.greetingName(membership),
       email: user.email,
       hasAccount: user.passwordHash !== null,
     };
   }
 
-  /** Does not log in: the page sends the person to the login form. */
-  async accept({ token, password, confirmPassword }: AcceptInviteDto): Promise<void> {
+  /** The link was sent only to the invited email, so opening it proves the email and accepting logs in. */
+  async accept(
+    { token, password, confirmPassword }: AcceptInviteDto,
+    client: ClientInfo,
+  ): Promise<TokenPair> {
     const { membership } = await this.findOpen(token);
     let passwordHash: string | null = null;
     if (membership.user.passwordHash === null) {
@@ -48,12 +53,19 @@ export class InvitationsService {
       dealerId: membership.dealerId,
       actorId: membership.userId,
     });
+    return this.sessionService.start(membership.userId, client, membership.dealerId);
+  }
+
+  /** The owner invite greets the contact the super admin typed; a team invite greets the member. */
+  private greetingName({ role, tenant, user }: OpenInvite['membership']): string {
+    return (role.isLocked && tenant?.ownerName) || user.name;
   }
 
   private async findOpen(token: string): Promise<OpenInvite> {
     const invite = await this.invitationsRepository.findOpen(hashToken(token));
     if (!invite) {
-      throw new AppException(ERROR_CODE.LINK_EXPIRED);
+      const isUsed = await this.invitationsRepository.isUsed(hashToken(token));
+      throw new AppException(isUsed ? ERROR_CODE.INVITE_USED : ERROR_CODE.LINK_EXPIRED);
     }
     return invite;
   }

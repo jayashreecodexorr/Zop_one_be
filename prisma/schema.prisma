@@ -134,6 +134,8 @@ model Tenant {
   linkedBy     LinkedAccount[]
   apiKeys      ApiKey[]
   teams        Team[]
+  lenders      Lender[]
+  taxProfiles  TaxProfile[]
 
   @@index([createdAt, id])
   @@map("tenants")
@@ -151,19 +153,22 @@ model City {
   @@map("cities")
 }
 
-// A branch of a dealership. Only a super admin adds, edits or deactivates it.
+// A branch of a dealership. Only a super admin adds, edits or deactivates it. The address is required
+// in the API; it is null only for locations saved before it was asked.
 model Location {
-  id        String         @id @default(uuid()) @db.Uuid
-  dealerId  String         @map("dealer_id") @db.Uuid
-  name      String
-  nameKey   String         @map("name_key")
-  cityId    String         @map("city_id") @db.Uuid
-  address   String?
-  phone     String?
-  timezone  String?
-  status    LocationStatus @default(ACTIVE)
-  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id            String         @id @default(uuid()) @db.Uuid
+  dealerId      String         @map("dealer_id") @db.Uuid
+  name          String
+  nameKey       String         @map("name_key")
+  cityId        String         @map("city_id") @db.Uuid
+  streetAddress String?        @map("address")
+  country       String?
+  postalCode    String?        @map("postal_code")
+  phone         String?
+  timezone      String?
+  status        LocationStatus @default(ACTIVE)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   tenant      Tenant               @relation(fields: [dealerId], references: [id])
   city        City                 @relation(fields: [cityId], references: [id])
@@ -219,6 +224,12 @@ model Invitation {
   tokenHash    String    @unique @map("token_hash")
   expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
   acceptedAt   DateTime? @map("accepted_at") @db.Timestamptz(3)
+  // Not used: the link alone accepts an invite, without a code
+  otpHash      String?   @map("otp_hash")
+  otpExpiresAt DateTime? @map("otp_expires_at") @db.Timestamptz(3)
+  otpAttempts  Int       @default(0) @map("otp_attempts")
+  otpSends     Int       @default(0) @map("otp_sends")
+  otpWindowAt  DateTime? @map("otp_window_at") @db.Timestamptz(3)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
@@ -303,7 +314,8 @@ model ViewSession {
   @@map("view_sessions")
 }
 
-// Append-only: rows are never updated or deleted. tenant_id is null for platform actions.
+// Append-only: rows are never changed or deleted. tenant_id is null for platform actions; deleting a
+// dealership also clears it (and the actor of deleted logins), so the history stays.
 model AuditLog {
   id        String   @id @default(uuid()) @db.Uuid
   dealerId  String?  @map("dealer_id") @db.Uuid
@@ -325,6 +337,8 @@ model AuditLog {
 }
 
 // CRM enums use the lowercase values the API sends, so no mapping is needed.
+/// The 19 statuses of the field dictionary (page 7), and the four older ones (open, nurture, lost, junk)
+/// that leads saved before them keep.
 enum LeadStatus {
   open
   working
@@ -332,6 +346,23 @@ enum LeadStatus {
   sold
   lost
   junk
+  not_contacted
+  follow_up_required
+  returning_later
+  attempted_1
+  attempted_2
+  attempted_3
+  attempted_4
+  junk_lead
+  vehicle_not_available
+  budget_too_low
+  in_finance
+  pre_qualified
+  not_qualified
+  bought_elsewhere
+  only_sell
+  acquired
+  appointment_booked
 
   @@map("lead_status")
 }
@@ -343,6 +374,9 @@ enum LeadSource {
   walk_in
   phone_up
   referral
+  autotrader
+  cargurus
+  other
 
   @@map("lead_source")
 }
@@ -351,6 +385,7 @@ enum LeadType {
   finance
   lease
   cash
+  undecided
 
   @@map("lead_type")
 }
@@ -378,6 +413,9 @@ enum Timeframe {
   this_month
   three_months
   browsing
+  today
+  later
+  undecided
 
   @@map("timeframe")
 }
@@ -447,6 +485,11 @@ enum RequestedItemKey {
   insurance
   proof_of_income
   trade_payoff
+  job_letter
+  bank_statement
+  credit_consent
+  identity_document
+  other
 
   @@map("requested_item_key")
 }
@@ -455,25 +498,37 @@ enum RequestedItemKey {
 enum RequestedItemStatus {
   requested
   received
+  verified
+  rejected
+  waived
 
   @@map("requested_item_status")
 }
 
 // One person per dealership; phone_key (last 10 digits) and email find the same person again.
 model Customer {
-  id        String    @id @default(uuid()) @db.Uuid
-  dealerId  String    @map("dealer_id") @db.Uuid
-  firstName String    @map("first_name")
-  lastName  String    @default("") @map("last_name")
-  phone     String?
-  phoneKey  String?   @map("phone_key")
-  email     String?
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  id               String    @id @default(uuid()) @db.Uuid
+  dealerId         String    @map("dealer_id") @db.Uuid
+  firstName        String    @map("first_name")
+  lastName         String    @default("") @map("last_name")
+  phone            String?
+  phoneKey         String?   @map("phone_key")
+  mobile           String?
+  email            String?
+  preferredChannel String?   @map("preferred_channel")
+  languageCode     String?   @map("language_code")
+  // True stops marketing on every lead of the customer
+  emailOptOut      Boolean   @default(false) @map("email_opt_out")
+  smsOptOut        Boolean   @default(false) @map("sms_opt_out")
+  updatedBy        String?   @map("updated_by") @db.Uuid
+  rowVersion       Int       @default(1) @map("row_version")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  tenant Tenant @relation(fields: [dealerId], references: [id])
-  leads  Lead[]
+  tenant             Tenant              @relation(fields: [dealerId], references: [id])
+  leads              Lead[]
+  contactPreferences ContactPreference[]
 
   @@index([dealerId, phoneKey])
   @@index([dealerId, email])
@@ -498,6 +553,15 @@ model Vehicle {
   advertisedPrice Int              @default(0) @map("advertised_price")
   imageUrl        String           @default("") @map("image_url")
   availability    VehicleStatus    @default(in_stock)
+  // Specifications; null while the DMS has not sent them
+  bodyStyle       String?          @map("body_style")
+  interiorColour  String?          @map("interior_colour")
+  seats           Int?
+  transmission    String?
+  drivetrain      String?
+  fuelType        String?          @map("fuel_type")
+  // Ordered photo links; image_url is the main one
+  photos          String[]         @default([])
   // Partner fields that have no column, as [{ key, value }] text pairs
   extraDetails    Json             @default("[]") @map("extra_details")
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -517,6 +581,8 @@ enum VehicleStatus {
   in_stock
   in_transit
   sold
+  reserved
+  unavailable
 
   @@map("vehicle_status")
 }
@@ -562,9 +628,20 @@ model Lead {
   ownerId                    String?          @map("owner_id") @db.Uuid
   bdcAgentId                 String?          @map("bdc_agent_id") @db.Uuid
   createdBy                  String?          @map("created_by") @db.Uuid
+  // Number people see, for example L-1001; a database trigger gives it on insert
+  leadNumber                 String?          @map("lead_number")
   source                     LeadSource
+  subsource                  String?
   campaign                   String?
-  statusCode                 LeadStatus       @default(open) @map("status_code")
+  // The provider's own id, kept as text with its zeroes
+  socialLeadId               String?          @map("social_lead_id")
+  // Retail, wholesale, only_sell or other; cash or finance is purchase_type
+  leadType                   String?          @map("lead_type")
+  // Every BDC person of the lead; bdc_agent_id is the first
+  bdcIds                     String[]         @default([]) @map("bdc_ids") @db.Uuid
+  financeAdvisorId           String?          @map("finance_advisor_id") @db.Uuid
+  originalMessage            String?          @map("original_message")
+  statusCode                 LeadStatus       @default(not_contacted) @map("status_code")
   purchaseType               LeadType         @map("purchase_type")
   journeyStage               JourneyStage     @default(created) @map("journey_stage")
   // When the lead reached its journey stage; days in stage on the board
@@ -575,6 +652,21 @@ model Lead {
   paymentGoal                Int?             @map("payment_goal")
   maxDownPayment             Int?             @map("max_down_payment")
   purchaseTimeframe          Timeframe?       @map("purchase_timeframe")
+  paymentFrequency           String?          @map("payment_frequency")
+  maxBiweeklyBudget          Int?             @map("max_biweekly_budget")
+  // yes, no or undecided; yes opens the first trade appraisal
+  hasTrade                   String?          @map("has_trade")
+  cosignerAvailable          String?          @map("cosigner_available")
+  storeVisitDate             DateTime?        @map("store_visit_date") @db.Date
+  beBackAt                   DateTime?        @map("be_back_at") @db.Timestamptz(3)
+  conversationState          String           @default("open") @map("conversation_state")
+  // First time each milestone was reached; never moved later
+  firstContactAt             DateTime?        @map("first_contact_at") @db.Timestamptz(3)
+  firstBookingAt             DateTime?        @map("first_booking_at") @db.Timestamptz(3)
+  firstVisitAt               DateTime?        @map("first_visit_at") @db.Timestamptz(3)
+  firstDriveAt               DateTime?        @map("first_drive_at") @db.Timestamptz(3)
+  firstQuoteAt               DateTime?        @map("first_quote_at") @db.Timestamptz(3)
+  soldAt                     DateTime?        @map("sold_at") @db.Timestamptz(3)
   isFlagged                  Boolean          @default(false) @map("is_flagged")
   isUnread                   Boolean          @default(false) @map("is_unread")
   lastActivityAt             DateTime?        @map("last_activity_at") @db.Timestamptz(3)
@@ -615,7 +707,20 @@ model Lead {
   notes          LeadNote[]
   logs           LeadLog[]
   requestedItems LeadRequestedItem[]
+  preferences    VehiclePreference[]
+  inquiries      Inquiry[]
+  attachments    Attachment[]
+  activities     Activity[]
+  credit         CreditApplication?
+  receipts       Receipt[]
+  appraisals     Appraisal[]
+  testDrives     TestDrive[]
+  worksheets     Worksheet[]
+  communications Communication[]
+  tasks          Task[]
+  appointments   Appointment[]
 
+  @@unique([dealerId, leadNumber])
   @@index([dealerId, storeId, createdAt])
   @@index([dealerId, statusCode, closedAt])
   @@index([dealerId, ownerId])
@@ -624,17 +729,29 @@ model Lead {
   @@map("leads")
 }
 
-// A vehicle from the inventory. name is a copy, so the lead still reads well after the vehicle is sold or removed.
+// A vehicle of interest (vehicle_interest in the field dictionary). name is a copy, so the lead still reads well after the vehicle is sold or removed.
 model LeadVehicle {
   id                 String   @id @default(uuid()) @db.Uuid
   leadId             String   @map("lead_id") @db.Uuid
   inventoryVehicleId String?  @map("inventory_vehicle_id") @db.Uuid
   name               String
   isPrimary          Boolean  @default(false) @map("is_primary")
+  status             String   @default("interested")
+  interestLevel      String?  @map("interest_level")
+  inquiryId          String?  @map("inquiry_id") @db.Uuid
+  feedback           String?
+  // Why the customer is no longer interested
+  endReason          String?  @map("end_reason")
+  createdBy          String?  @map("created_by") @db.Uuid
+  updatedBy          String?  @map("updated_by") @db.Uuid
+  rowVersion         Int      @default(1) @map("row_version")
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  lead    Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  vehicle Vehicle? @relation(fields: [inventoryVehicleId], references: [id], onDelete: SetNull)
+  lead       Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  vehicle    Vehicle?    @relation(fields: [inventoryVehicleId], references: [id], onDelete: SetNull)
+  testDrives TestDrive[]
+  worksheets Worksheet[]
 
   @@index([leadId])
   @@index([inventoryVehicleId])
@@ -655,12 +772,17 @@ model TradeIn {
 }
 
 model LeadNote {
-  id        String   @id @default(uuid()) @db.Uuid
-  leadId    String   @map("lead_id") @db.Uuid
-  authorId  String?  @map("author_id") @db.Uuid
-  body      String
-  isPinned  Boolean  @default(false) @map("is_pinned")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id               String   @id @default(uuid()) @db.Uuid
+  leadId           String   @map("lead_id") @db.Uuid
+  authorId         String?  @map("author_id") @db.Uuid
+  // What the note is about: the lead itself, or its credit application, appraisal, vehicle, quote or drive
+  recordType       String   @default("lead") @map("record_type")
+  recordId         String?  @map("record_id") @db.Uuid
+  body             String
+  isPinned         Boolean  @default(false) @map("is_pinned")
+  mentionedUserIds String[] @default([]) @map("mentioned_user_ids") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   lead   Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
   author User? @relation(fields: [authorId], references: [id])
@@ -700,6 +822,9 @@ model LeadRequestedItem {
   status       RequestedItemStatus
   requestedAt  DateTime?           @map("requested_at") @db.Timestamptz(3)
   receivedAt   DateTime?           @map("received_at") @db.Timestamptz(3)
+  dueOn        DateTime?           @map("due_on") @db.Date
+  // Why it was rejected or waived
+  reason       String?
   updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
@@ -736,4 +861,682 @@ model TeamMember {
   @@id([teamId, membershipId])
   @@index([membershipId])
   @@map("team_members")
+}
+
+// ---- Field dictionary records. Option codes are text, checked by the API (see each module's constants),
+// so a new option needs no migration. Money is decimal(14,2) and rates are decimal(9,4). created_by and
+// updated_by are users; row_version goes up on every change, so two people cannot overwrite each other.
+
+// The last number given per dealership and prefix; a database function moves it (see the migration).
+model DealerCounter {
+  dealerId String @map("dealer_id") @db.Uuid
+  prefix   String
+  value    Int
+
+  @@id([dealerId, prefix])
+  @@map("dealer_counters")
+}
+
+// Every change of a customer's consent per channel; the latest one applies.
+model ContactPreference {
+  id          String   @id @default(uuid()) @db.Uuid
+  dealerId    String   @map("dealer_id") @db.Uuid
+  customerId  String   @map("customer_id") @db.Uuid
+  channel     String
+  preference  String
+  effectiveAt DateTime @map("effective_at") @db.Timestamptz(3)
+  evidenceRef String?  @map("evidence_ref")
+  createdBy   String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, channel, effectiveAt])
+  @@map("contact_preferences")
+}
+
+// A vehicle the customer describes, before a stock unit is chosen.
+model VehiclePreference {
+  id         String   @id @default(uuid()) @db.Uuid
+  dealerId   String   @map("dealer_id") @db.Uuid
+  leadId     String   @map("lead_id") @db.Uuid
+  modelYear  Int?     @map("model_year")
+  make       String?
+  model      String?
+  bodyStyle  String?  @map("body_style")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@map("vehicle_preferences")
+}
+
+// One incoming request. The same provider reference of a store and source is saved once.
+model Inquiry {
+  id                String   @id @default(uuid()) @db.Uuid
+  dealerId          String   @map("dealer_id") @db.Uuid
+  leadId            String   @map("lead_id") @db.Uuid
+  storeId           String   @map("store_id") @db.Uuid
+  receivedAt        DateTime @map("received_at") @db.Timestamptz(3)
+  source            String
+  externalId        String?  @map("external_id")
+  campaign          String?
+  vehicleInterestId String?  @map("vehicle_interest_id") @db.Uuid
+  inquiryType       String?  @map("inquiry_type")
+  message           String?
+  communicationId   String?  @map("communication_id") @db.Uuid
+  createdBy         String?  @map("created_by") @db.Uuid
+  updatedBy         String?  @map("updated_by") @db.Uuid
+  rowVersion        Int      @default(1) @map("row_version")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, source, externalId])
+  @@index([leadId, receivedAt])
+  @@map("inquiries")
+}
+
+// A private file. storage_key names the encrypted file on disk; it is served only after a permission check.
+model Attachment {
+  id             String    @id @default(uuid()) @db.Uuid
+  dealerId       String    @map("dealer_id") @db.Uuid
+  leadId         String    @map("lead_id") @db.Uuid
+  recordType     String    @map("record_type")
+  recordId       String    @map("record_id") @db.Uuid
+  requestId      String?   @map("request_id") @db.Uuid
+  category       String
+  fileName       String    @map("file_name")
+  mimeType       String    @map("mime_type")
+  sizeBytes      Int       @map("size_bytes")
+  storageKey     String    @map("storage_key")
+  previousFileId String?   @map("previous_file_id") @db.Uuid
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdBy      String?   @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([recordType, recordId])
+  @@index([leadId])
+  @@map("attachments")
+}
+
+// What happened on a record of a lead. Never holds SINs, bureau results, finance notes or file contents.
+model Activity {
+  id         String   @id @default(uuid()) @db.Uuid
+  dealerId   String   @map("dealer_id") @db.Uuid
+  leadId     String   @map("lead_id") @db.Uuid
+  recordType String   @map("record_type")
+  recordId   String   @map("record_id") @db.Uuid
+  eventCode  String   @map("event_code")
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  actorId    String?  @map("actor_id") @db.Uuid
+  summary    String
+  changes    Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, occurredAt])
+  @@index([recordType, recordId])
+  @@map("activities")
+}
+
+// A lender the dealership works with.
+model Lender {
+  id         String   @id @default(uuid()) @db.Uuid
+  dealerId   String   @map("dealer_id") @db.Uuid
+  name       String
+  isActive   Boolean  @default(true) @map("is_active")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedBy  String?  @map("updated_by") @db.Uuid
+  rowVersion Int      @default(1) @map("row_version")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant       Tenant              @relation(fields: [dealerId], references: [id])
+  applications CreditApplication[]
+
+  @@unique([dealerId, name])
+  @@map("lenders")
+}
+
+// One application per lead, with every co-applicant on it.
+model CreditApplication {
+  id                  String    @id @default(uuid()) @db.Uuid
+  dealerId            String    @map("dealer_id") @db.Uuid
+  leadId              String    @unique @map("lead_id") @db.Uuid
+  status              String    @default("draft")
+  applicationDate     DateTime? @map("application_date") @db.Date
+  lenderId            String?   @map("lender_id") @db.Uuid
+  decisionDate        DateTime? @map("decision_date") @db.Date
+  approvedAmount      Decimal?  @map("approved_amount") @db.Decimal(14, 2)
+  interestRatePct     Decimal?  @map("interest_rate_pct") @db.Decimal(9, 4)
+  termMonths          Int?      @map("term_months")
+  estimatedPayment    Decimal?  @map("estimated_payment") @db.Decimal(14, 2)
+  paymentFrequency    String?   @map("payment_frequency")
+  conditions          String[]  @default([])
+  decisionNotes       String?   @map("decision_notes")
+  approvalExpiry      DateTime? @map("approval_expiry") @db.Date
+  downPaymentRequired Decimal?  @map("down_payment_required") @db.Decimal(14, 2)
+  createdBy           String?   @map("created_by") @db.Uuid
+  updatedBy           String?   @map("updated_by") @db.Uuid
+  rowVersion          Int       @default(1) @map("row_version")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead       Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  lender     Lender?     @relation(fields: [lenderId], references: [id])
+  applicants Applicant[]
+  receipts   Receipt[]
+
+  @@map("credit_applications")
+}
+
+// sin and licence_number are encrypted; the last digits are kept for the mask.
+model Applicant {
+  id                     String    @id @default(uuid()) @db.Uuid
+  dealerId               String    @map("dealer_id") @db.Uuid
+  creditApplicationId    String    @map("credit_application_id") @db.Uuid
+  role                   String
+  customerId             String?   @map("customer_id") @db.Uuid
+  relationship           String?
+  firstName              String    @map("first_name")
+  middleName             String?   @map("middle_name")
+  lastName               String    @map("last_name")
+  dateOfBirth            DateTime? @map("date_of_birth") @db.Date
+  maritalStatus          String?   @map("marital_status")
+  licenceNumber          String?   @map("licence_number")
+  licenceLast            String?   @map("licence_last")
+  licenceProvince        String?   @map("licence_province")
+  licenceExpiry          DateTime? @map("licence_expiry") @db.Date
+  sin                    String?
+  sinLast                String?   @map("sin_last")
+  residencyStatus        String?   @map("residency_status")
+  permitExpiry           DateTime? @map("permit_expiry") @db.Date
+  monthsInCountry        Int?      @map("months_in_country")
+  housingStatus          String?   @map("housing_status")
+  landlordName           String?   @map("landlord_name")
+  monthlyHousingPayment  Decimal?  @map("monthly_housing_payment") @db.Decimal(14, 2)
+  grossMonthlyIncome     Decimal?  @map("gross_monthly_income") @db.Decimal(14, 2)
+  payFrequency           String?   @map("pay_frequency")
+  otherMonthlyIncome     Decimal?  @map("other_monthly_income") @db.Decimal(14, 2)
+  otherIncomeDescription String?   @map("other_income_description")
+  incomeVerification     String    @default("unverified") @map("income_verification")
+  incomeComments         String?   @map("income_comments")
+  consentStatus          String    @default("not_requested") @map("consent_status")
+  consentAt              DateTime? @map("consent_at") @db.Timestamptz(3)
+  consentEvidenceId      String?   @map("consent_evidence_id") @db.Uuid
+  equifaxScore           Int?      @map("equifax_score")
+  transunionScore        Int?      @map("transunion_score")
+  creditRating           String?   @map("credit_rating")
+  reportDate             DateTime? @map("report_date") @db.Date
+  creditComments         String?   @map("credit_comments")
+  paystubsAvailable      String?   @map("paystubs_available")
+  createdBy              String?   @map("created_by") @db.Uuid
+  updatedBy              String?   @map("updated_by") @db.Uuid
+  rowVersion             Int       @default(1) @map("row_version")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  application CreditApplication  @relation(fields: [creditApplicationId], references: [id], onDelete: Cascade)
+  addresses   ApplicantAddress[]
+  employment  Employment[]
+
+  @@index([creditApplicationId])
+  @@map("applicants")
+}
+
+// A home or an employer's address; position keeps the order entered.
+model ApplicantAddress {
+  id             String   @id @default(uuid()) @db.Uuid
+  dealerId       String   @map("dealer_id") @db.Uuid
+  applicantId    String   @map("applicant_id") @db.Uuid
+  position       Int      @default(0)
+  addressType    String   @map("address_type")
+  countryCode    String   @default("CA") @map("country_code")
+  streetAddress  String   @map("street_address")
+  unitNumber     String?  @map("unit_number")
+  city           String
+  province       String?
+  postalCode     String?  @map("postal_code")
+  durationMonths Int?     @map("duration_months")
+  createdBy      String?  @map("created_by") @db.Uuid
+  updatedBy      String?  @map("updated_by") @db.Uuid
+  rowVersion     Int      @default(1) @map("row_version")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  applicant Applicant @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@index([applicantId])
+  @@map("applicant_addresses")
+}
+
+// A job of an applicant; address_id is its employer address.
+model Employment {
+  id             String   @id @default(uuid()) @db.Uuid
+  dealerId       String   @map("dealer_id") @db.Uuid
+  applicantId    String   @map("applicant_id") @db.Uuid
+  position       Int      @default(0)
+  period         String
+  employerName   String?  @map("employer_name")
+  occupation     String?
+  employmentType String   @map("employment_type")
+  durationMonths Int?     @map("duration_months")
+  employerPhone  String?  @map("employer_phone")
+  addressId      String?  @map("address_id") @db.Uuid
+  createdBy      String?  @map("created_by") @db.Uuid
+  updatedBy      String?  @map("updated_by") @db.Uuid
+  rowVersion     Int      @default(1) @map("row_version")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  applicant Applicant @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@index([applicantId])
+  @@map("employment")
+}
+
+// Money received. Only verified rows count; a refund is a positive amount against its original receipt.
+model Receipt {
+  id                  String   @id @default(uuid()) @db.Uuid
+  dealerId            String   @map("dealer_id") @db.Uuid
+  leadId              String   @map("lead_id") @db.Uuid
+  storeId             String   @map("store_id") @db.Uuid
+  creditApplicationId String?  @map("credit_application_id") @db.Uuid
+  vehicleInterestId   String?  @map("vehicle_interest_id") @db.Uuid
+  externalRef         String   @map("external_ref")
+  source              String
+  kind                String
+  amount              Decimal  @db.Decimal(14, 2)
+  status              String   @default("pending")
+  countsAsDown        Boolean  @default(false) @map("counts_as_down")
+  originalReceiptId   String?  @map("original_receipt_id") @db.Uuid
+  paidAt              DateTime @map("paid_at") @db.Timestamptz(3)
+  proofId             String?  @map("proof_id") @db.Uuid
+  allocationNote      String?  @map("allocation_note")
+  createdBy           String?  @map("created_by") @db.Uuid
+  updatedBy           String?  @map("updated_by") @db.Uuid
+  rowVersion          Int      @default(1) @map("row_version")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead        Lead               @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  application CreditApplication? @relation(fields: [creditApplicationId], references: [id], onDelete: SetNull)
+
+  @@unique([storeId, source, externalRef])
+  @@index([leadId])
+  @@map("receipts")
+}
+
+// One vehicle of the customer being valued. reference (AP-1001) is given by a database trigger.
+model Appraisal {
+  id                  String    @id @default(uuid()) @db.Uuid
+  dealerId            String    @map("dealer_id") @db.Uuid
+  leadId              String    @map("lead_id") @db.Uuid
+  reference           String?
+  statusCode          String?   @map("status_code")
+  typeCode            String?   @map("type_code")
+  source              String?
+  appraiserId         String?   @map("appraiser_id") @db.Uuid
+  appraisalDate       DateTime? @map("appraisal_date") @db.Date
+  message             String?
+  vin                 String?
+  year                Int?
+  make                String?
+  model               String?
+  trim                String?
+  odometerKm          Int?      @map("odometer_km")
+  transmission        String?
+  drivetrain          String?
+  fuelType            String?   @map("fuel_type")
+  seats               Int?
+  exteriorColour      String?   @map("exterior_colour")
+  interiorColour      String?   @map("interior_colour")
+  keyCount            Int?      @map("key_count")
+  features            String[]  @default([])
+  ownershipDocumentId String?   @map("ownership_document_id") @db.Uuid
+  inspectionReportId  String?   @map("inspection_report_id") @db.Uuid
+  carfaxDocumentId    String?   @map("carfax_document_id") @db.Uuid
+  carfaxUrl           String?   @map("carfax_url")
+  mechanicalCondition String?   @map("mechanical_condition")
+  interiorCondition   String?   @map("interior_condition")
+  exteriorCondition   String?   @map("exterior_condition")
+  tireCondition       String?   @map("tire_condition")
+  brakeCondition      String?   @map("brake_condition")
+  warningLights       String?   @map("warning_lights")
+  paintedRepaired     String?   @map("painted_repaired")
+  accidentHistory     String?   @map("accident_history")
+  reconItems          String?   @map("recon_items")
+  expectedPrice       Decimal?  @map("expected_price") @db.Decimal(14, 2)
+  marketLow           Decimal?  @map("market_low") @db.Decimal(14, 2)
+  marketHigh          Decimal?  @map("market_high") @db.Decimal(14, 2)
+  wholesaleValue      Decimal?  @map("wholesale_value") @db.Decimal(14, 2)
+  retailPotential     Decimal?  @map("retail_potential") @db.Decimal(14, 2)
+  reconEstimate       Decimal?  @map("recon_estimate") @db.Decimal(14, 2)
+  approvedValue       Decimal?  @map("approved_value") @db.Decimal(14, 2)
+  createdBy           String?   @map("created_by") @db.Uuid
+  updatedBy           String?   @map("updated_by") @db.Uuid
+  rowVersion          Int       @default(1) @map("row_version")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead   Lead             @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  liens  AppraisalLien[]
+  offers AppraisalOffer[]
+  photos AppraisalPhoto[]
+
+  @@unique([dealerId, reference])
+  @@index([leadId])
+  @@map("appraisals")
+}
+
+// One lien, or one owned-outright row for a clear title.
+model AppraisalLien {
+  id                 String    @id @default(uuid()) @db.Uuid
+  dealerId           String    @map("dealer_id") @db.Uuid
+  appraisalId        String    @map("appraisal_id") @db.Uuid
+  position           Int       @default(0)
+  ownershipStatus    String    @map("ownership_status")
+  registeredOwner    String?   @map("registered_owner")
+  lenderName         String?   @map("lender_name")
+  loanBalance        Decimal?  @map("loan_balance") @db.Decimal(14, 2)
+  payoffAmount       Decimal?  @map("payoff_amount") @db.Decimal(14, 2)
+  payoffValidUntil   DateTime? @map("payoff_valid_until") @db.Date
+  verificationStatus String    @default("pending") @map("verification_status")
+  payoffStatementId  String?   @map("payoff_statement_id") @db.Uuid
+  createdBy          String?   @map("created_by") @db.Uuid
+  updatedBy          String?   @map("updated_by") @db.Uuid
+  rowVersion         Int       @default(1) @map("row_version")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  appraisal Appraisal @relation(fields: [appraisalId], references: [id], onDelete: Cascade)
+
+  @@index([appraisalId])
+  @@map("appraisal_liens")
+}
+
+// One amount presented to the customer; earlier amounts are kept. At most one is accepted.
+model AppraisalOffer {
+  id          String    @id @default(uuid()) @db.Uuid
+  dealerId    String    @map("dealer_id") @db.Uuid
+  appraisalId String    @map("appraisal_id") @db.Uuid
+  stage       String
+  amount      Decimal   @db.Decimal(14, 2)
+  expiresOn   DateTime? @map("expires_on") @db.Date
+  response    String    @default("pending")
+  comments    String?
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  rowVersion  Int       @default(1) @map("row_version")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  appraisal Appraisal @relation(fields: [appraisalId], references: [id], onDelete: Cascade)
+
+  @@index([appraisalId])
+  @@map("appraisal_offers")
+}
+
+// The place of an uploaded image in an appraisal.
+model AppraisalPhoto {
+  id           String   @id @default(uuid()) @db.Uuid
+  dealerId     String   @map("dealer_id") @db.Uuid
+  appraisalId  String   @map("appraisal_id") @db.Uuid
+  attachmentId String   @unique @map("attachment_id") @db.Uuid
+  viewCode     String   @map("view_code")
+  position     Int
+  createdBy    String?  @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  appraisal Appraisal @relation(fields: [appraisalId], references: [id], onDelete: Cascade)
+
+  @@index([appraisalId])
+  @@map("appraisal_photos")
+}
+
+// One visit to drive a vehicle of interest.
+model TestDrive {
+  id                String    @id @default(uuid()) @db.Uuid
+  dealerId          String    @map("dealer_id") @db.Uuid
+  leadId            String    @map("lead_id") @db.Uuid
+  vehicleInterestId String    @map("vehicle_interest_id") @db.Uuid
+  appointmentId     String?   @map("appointment_id") @db.Uuid
+  status            String    @default("booked")
+  scheduledAt       DateTime? @map("scheduled_at") @db.Timestamptz(3)
+  startedAt         DateTime? @map("started_at") @db.Timestamptz(3)
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(3)
+  employeeId        String?   @map("employee_id") @db.Uuid
+  feedback          String?
+  createdBy         String?   @map("created_by") @db.Uuid
+  updatedBy         String?   @map("updated_by") @db.Uuid
+  rowVersion        Int       @default(1) @map("row_version")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead     Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  interest LeadVehicle @relation(fields: [vehicleInterestId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([vehicleInterestId])
+  @@map("test_drives")
+}
+
+// How a store taxes a deal. Each quote keeps the rate it was made with.
+model TaxProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  dealerId       String   @map("dealer_id") @db.Uuid
+  name           String
+  ratePercent    Decimal  @map("rate_percent") @db.Decimal(9, 4)
+  hasTradeCredit Boolean  @default(true) @map("has_trade_credit")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdBy      String?  @map("created_by") @db.Uuid
+  updatedBy      String?  @map("updated_by") @db.Uuid
+  rowVersion     Int      @default(1) @map("row_version")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [dealerId], references: [id])
+
+  @@unique([dealerId, name])
+  @@map("tax_profiles")
+}
+
+// The quotes of one vehicle of interest. worksheet_number (WS-1001) is given by a database trigger.
+model Worksheet {
+  id                String   @id @default(uuid()) @db.Uuid
+  dealerId          String   @map("dealer_id") @db.Uuid
+  leadId            String   @map("lead_id") @db.Uuid
+  vehicleInterestId String   @map("vehicle_interest_id") @db.Uuid
+  worksheetNumber   String?  @map("worksheet_number")
+  dealId            String?  @map("deal_id")
+  createdBy         String?  @map("created_by") @db.Uuid
+  updatedBy         String?  @map("updated_by") @db.Uuid
+  rowVersion        Int      @default(1) @map("row_version")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead     Lead               @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  interest LeadVehicle        @relation(fields: [vehicleInterestId], references: [id], onDelete: Cascade)
+  versions WorksheetVersion[]
+
+  @@unique([dealerId, worksheetNumber])
+  @@index([leadId])
+  @@index([vehicleInterestId])
+  @@map("worksheets")
+}
+
+// One version of the numbers. It never changes after it was presented; a revision is a new version.
+// Only entered values are stored, with tax and deposit as they were; the totals are worked out from them.
+model WorksheetVersion {
+  id                  String    @id @default(uuid()) @db.Uuid
+  dealerId            String    @map("dealer_id") @db.Uuid
+  worksheetId         String    @map("worksheet_id") @db.Uuid
+  versionNumber       Int       @map("version_number")
+  status              String    @default("draft")
+  purchaseType        String    @map("purchase_type")
+  creditApplicationId String?   @map("credit_application_id") @db.Uuid
+  paymentOptionId     String?   @map("payment_option_id") @db.Uuid
+  vehicleSnapshot     Json?     @map("vehicle_snapshot")
+  approvedBy          String?   @map("approved_by") @db.Uuid
+  approvedAt          DateTime? @map("approved_at") @db.Timestamptz(3)
+  presentedAt         DateTime? @map("presented_at") @db.Timestamptz(3)
+  expiresOn           DateTime? @map("expires_on") @db.Date
+  respondedAt         DateTime? @map("responded_at") @db.Timestamptz(3)
+  responseNotes       String?   @map("response_notes")
+  advertisedPrice     Decimal   @map("advertised_price") @db.Decimal(14, 2)
+  sellingPrice        Decimal   @map("selling_price") @db.Decimal(14, 2)
+  appraisalId         String?   @map("appraisal_id") @db.Uuid
+  tradeValue          Decimal?  @map("trade_value") @db.Decimal(14, 2)
+  payoffAmount        Decimal?  @map("payoff_amount") @db.Decimal(14, 2)
+  taxProfileId        String?   @map("tax_profile_id") @db.Uuid
+  taxRatePercent      Decimal?  @map("tax_rate_percent") @db.Decimal(9, 4)
+  hasTradeCredit      Boolean   @default(false) @map("has_trade_credit")
+  licensing           Decimal   @default(0) @db.Decimal(14, 2)
+  downPayment         Decimal   @default(0) @map("down_payment") @db.Decimal(14, 2)
+  depositReceived     Decimal?  @map("deposit_received") @db.Decimal(14, 2)
+  createdBy           String?   @map("created_by") @db.Uuid
+  updatedBy           String?   @map("updated_by") @db.Uuid
+  rowVersion          Int       @default(1) @map("row_version")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  worksheet Worksheet       @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
+  lines     WorksheetLine[]
+  options   PaymentOption[]
+
+  @@unique([worksheetId, versionNumber])
+  @@map("worksheet_versions")
+}
+
+// A product or fee of a quote; a line that is not selected is in no total.
+model WorksheetLine {
+  id                 String   @id @default(uuid()) @db.Uuid
+  dealerId           String   @map("dealer_id") @db.Uuid
+  worksheetVersionId String   @map("worksheet_version_id") @db.Uuid
+  position           Int      @default(0)
+  chargeType         String   @map("charge_type")
+  category           String?
+  label              String
+  isSelected         Boolean  @default(false) @map("is_selected")
+  amount             Decimal? @db.Decimal(14, 2)
+  taxCode            String?  @map("tax_code")
+
+  version WorksheetVersion @relation(fields: [worksheetVersionId], references: [id], onDelete: Cascade)
+
+  @@index([worksheetVersionId])
+  @@map("worksheet_lines")
+}
+
+// One way to finance a quote. The schedule figures are worked out by the API.
+model PaymentOption {
+  id                 String  @id @default(uuid()) @db.Uuid
+  dealerId           String  @map("dealer_id") @db.Uuid
+  worksheetVersionId String  @map("worksheet_version_id") @db.Uuid
+  position           Int     @default(0)
+  lenderId           String? @map("lender_id") @db.Uuid
+  termsSource        String  @default("estimate") @map("terms_source")
+  ratePercent        Decimal @map("rate_percent") @db.Decimal(9, 4)
+  termMonths         Int     @map("term_months")
+  frequency          String
+  principal          Decimal @db.Decimal(14, 2)
+  paymentCount       Int     @map("payment_count")
+  paymentAmount      Decimal @map("payment_amount") @db.Decimal(14, 2)
+  finalPayment       Decimal @map("final_payment") @db.Decimal(14, 2)
+  totalPayments      Decimal @map("total_payments") @db.Decimal(14, 2)
+  borrowingCost      Decimal @map("borrowing_cost") @db.Decimal(14, 2)
+
+  version WorksheetVersion @relation(fields: [worksheetVersionId], references: [id], onDelete: Cascade)
+
+  @@index([worksheetVersionId])
+  @@map("payment_options")
+}
+
+// One message or call with the customer.
+model Communication {
+  id                String   @id @default(uuid()) @db.Uuid
+  dealerId          String   @map("dealer_id") @db.Uuid
+  leadId            String   @map("lead_id") @db.Uuid
+  channel           String
+  direction         String
+  providerMessageId String?  @map("provider_message_id")
+  occurredAt        DateTime @map("occurred_at") @db.Timestamptz(3)
+  senderId          String?  @map("sender_id") @db.Uuid
+  endpoint          String
+  subject           String?
+  body              String?
+  deliveryStatus    String?  @map("delivery_status")
+  callResult        String?  @map("call_result")
+  durationSeconds   Int?     @map("duration_seconds")
+  recordingId       String?  @map("recording_id") @db.Uuid
+  createdBy         String?  @map("created_by") @db.Uuid
+  updatedBy         String?  @map("updated_by") @db.Uuid
+  rowVersion        Int      @default(1) @map("row_version")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([dealerId, channel, providerMessageId])
+  @@index([leadId, occurredAt])
+  @@map("communications")
+}
+
+// A follow-up on a lead.
+model Task {
+  id          String    @id @default(uuid()) @db.Uuid
+  dealerId    String    @map("dealer_id") @db.Uuid
+  leadId      String    @map("lead_id") @db.Uuid
+  title       String
+  taskType    String    @map("task_type")
+  assignedTo  String?   @map("assigned_to") @db.Uuid
+  dueAt       DateTime  @map("due_at") @db.Timestamptz(3)
+  status      String    @default("open")
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  rowVersion  Int       @default(1) @map("row_version")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([dealerId, status, dueAt])
+  @@index([assignedTo])
+  @@map("tasks")
+}
+
+// A booked visit. The earliest unresolved one is also copied to the appointment columns of the lead.
+model Appointment {
+  id              String    @id @default(uuid()) @db.Uuid
+  dealerId        String    @map("dealer_id") @db.Uuid
+  leadId          String    @map("lead_id") @db.Uuid
+  appointmentType String    @map("appointment_type")
+  purpose         String?
+  hostId          String?   @map("host_id") @db.Uuid
+  startsAt        DateTime  @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime? @map("ends_at") @db.Timestamptz(3)
+  status          String    @default("booked")
+  checkedInAt     DateTime? @map("checked_in_at") @db.Timestamptz(3)
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedBy       String?   @map("updated_by") @db.Uuid
+  rowVersion      Int       @default(1) @map("row_version")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([dealerId, startsAt])
+  @@map("appointments")
 }

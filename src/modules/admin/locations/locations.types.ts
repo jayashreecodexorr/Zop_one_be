@@ -8,7 +8,10 @@ export const LOCATION_SELECT = {
   id: true,
   name: true,
   status: true,
+  streetAddress: true,
   city: { select: { name: true } },
+  country: true,
+  postalCode: true,
 } satisfies Prisma.LocationSelect;
 
 export type LocationRow = Prisma.LocationGetPayload<{ select: typeof LOCATION_SELECT }>;
@@ -17,6 +20,10 @@ export type LocationRow = Prisma.LocationGetPayload<{ select: typeof LOCATION_SE
 export interface LocationItem {
   id: string;
   name: string;
+  /** The address parts are null for a location saved before they were asked. */
+  streetAddress: string | null;
   city: string;
+  country: string | null;
+  postalCode: string | null;
   status: LocationStatus;
 }

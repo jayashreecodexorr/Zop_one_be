@@ -2,34 +2,7 @@ import type { LeadChanges } from './lead-change.util';
 import { FIELD_LABELS } from './lead-page.constants';
 import { ERROR_CODE, MESSAGES } from '@common/constants';
 import { AppException } from '@common/utils/app.exception';
-import type {
-  EditContext,
-  LeadState,
-  TradeInDto,
-  UpdateLeadDto,
-  VehicleChoice,
-} from './lead-page.types';
-
-const vehicleKey = (vehicles: VehicleChoice[]): string =>
-  vehicles
-    .map(({ inventoryVehicleId, isPrimary }) => `${inventoryVehicleId}:${isPrimary}`)
-    .sort()
-    .join();
-
-export const editVehicles = (
-  lead: LeadState,
-  { vehicles }: EditContext,
-  changes: LeadChanges,
-): string[] => {
-  if (!vehicles || vehicleKey(vehicles) === vehicleKey(lead.vehicles)) {
-    return [];
-  }
-  changes.also(async (tx, leadId) => {
-    await tx.leadVehicle.deleteMany({ where: { leadId } });
-    await tx.leadVehicle.createMany({ data: vehicles.map((vehicle) => ({ ...vehicle, leadId })) });
-  });
-  return [FIELD_LABELS.vehicles ?? 'vehicles'];
-};
+import type { EditContext, LeadState, TradeInDto, UpdateLeadDto } from './lead-page.types';
 
 const sameTrade = (a: TradeInDto, b: TradeInDto): boolean =>
   a.vehicle === b.vehicle && a.tradeValue === b.tradeValue && a.payoffAmount === b.payoffAmount;
@@ -49,22 +22,19 @@ export const editTradeIn = (
     !(tradeIn && lead.tradeIn ? sameTrade(tradeIn, lead.tradeIn) : !tradeIn && !lead.tradeIn);
   const isAgreed = isTradeAgreed ?? (isChanged ? false : lead.tradeIn?.isAgreed);
   if (isChanged) {
-    changes.also((tx, leadId) =>
-      tradeIn
-        ? tx.tradeIn.upsert({
-            where: { leadId },
-            create: { ...tradeIn, isAgreed: !!isAgreed, leadId },
-            update: { ...tradeIn, isAgreed: !!isAgreed },
-          })
-        : tx.tradeIn.deleteMany({ where: { leadId } }),
-    );
+    changes.also(async (tx, leadId) => {
+      await tx.tradeIn.deleteMany({ where: { leadId } });
+      if (tradeIn) {
+        await tx.tradeIn.create({ data: { ...tradeIn, isAgreed: !!isAgreed, leadId } });
+      }
+    });
     return [FIELD_LABELS.tradeIn ?? 'trade-in'];
   }
   if (isTradeAgreed === undefined || isTradeAgreed === lead.tradeIn?.isAgreed) {
     return [];
   }
   changes.also((tx, leadId) =>
-    tx.tradeIn.update({ where: { leadId }, data: { isAgreed: isTradeAgreed } }),
+    tx.tradeIn.updateMany({ where: { leadId }, data: { isAgreed: isTradeAgreed } }),
   );
   return [FIELD_LABELS.isAgreed ?? 'trade-in agreement'];
 };
@@ -80,9 +50,14 @@ export const editNote = (
     return;
   }
   changes.also(async (tx, leadId) => {
-    await tx.leadNote.updateMany({ where: { leadId, isPinned: true }, data: { isPinned: false } });
+    await tx.leadNote.updateMany({
+      where: { leadId, isPinned: true, recordType: 'lead' },
+      data: { isPinned: false },
+    });
     if (note) {
-      await tx.leadNote.create({ data: { leadId, authorId: actorId, body: note, isPinned: true } });
+      await tx.leadNote.create({
+        data: { leadId, recordId: leadId, authorId: actorId, body: note, isPinned: true },
+      });
     }
   });
   if (note) {

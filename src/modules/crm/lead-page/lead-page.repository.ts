@@ -5,6 +5,7 @@ import { AppException } from '@common/utils/app.exception';
 import { BaseRepository } from '@database/base.repository';
 import { PrismaService } from '@database/prisma.service';
 import { TenantContext } from '@middleware/tenant-context';
+import { saveSchedule, toActivity } from './lead-save.util';
 import { memberSelect, type MemberRow } from '../leads/leads.types';
 import {
   LEAD_STATE_SELECT,
@@ -14,10 +15,7 @@ import {
   type LeadState,
 } from './lead-page.types';
 
-/**
- * Reads go through this.db (dealer_id added). A change is one transaction on PrismaService, because
- * lead vehicles, notes, logs and documents are not tenant tables; the lead row names dealer_id itself.
- */
+/** Everything goes through this.db (dealer_id added); a change is one transaction. */
 @Injectable()
 export class LeadPageRepository extends BaseRepository {
   constructor(
@@ -62,34 +60,31 @@ export class LeadPageRepository extends BaseRepository {
    * Saves only if nobody changed the lead since it was read (same updated_at), else 409. Log
    * entries get one millisecond each, so they keep their order.
    */
-  async save(
-    lead: LeadState,
-    { data, logs, extra }: LeadChangeSet,
-    actorId: string,
-  ): Promise<void> {
+  async save(lead: LeadState, set: LeadChangeSet, actorId: string): Promise<void> {
     const { dealerId } = this.context;
+    const { data, logs, extra } = set;
+    const stamp = { dealerId, createdBy: actorId, updatedBy: actorId };
     const now = Date.now();
-    await this.prisma.$transaction(async (tx) => {
+    await this.db.$transaction(async (tx) => {
       const { count } = await tx.lead.updateMany({
-        where: { id: lead.id, dealerId, updatedAt: lead.updatedAt },
+        where: { id: lead.id, updatedAt: lead.updatedAt },
         data: { ...data, updatedAt: new Date(now) },
       });
       if (!count) {
         throw new AppException(ERROR_CODE.INVALID_STATE, MESSAGES.DETAIL.LEAD_CHANGED);
       }
-      if (logs.length) {
-        await tx.leadLog.createMany({
-          data: logs.map((log, index) => ({
-            ...log,
-            leadId: lead.id,
-            actorId,
-            createdAt: new Date(now + index),
-          })),
-        });
-      }
+      const rows = logs.map((log, index) => ({
+        ...log,
+        leadId: lead.id,
+        actorId,
+        createdAt: new Date(now + index),
+      }));
+      await tx.leadLog.createMany({ data: rows });
+      await tx.activity.createMany({ data: rows.flatMap((row) => toActivity(row, dealerId)) });
       for (const write of extra) {
-        await write(tx, lead.id);
+        await write(tx, lead.id, stamp);
       }
+      await saveSchedule(tx, lead.id, set, stamp);
     });
   }
 }

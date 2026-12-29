@@ -1,6 +1,6 @@
-import { LeadStatus } from '@prisma/client';
 import { LIMITS } from '@common/constants';
 import { fullName } from '../customers/customers.util';
+import { JUNK_STATUSES } from '../leads/leads.constants';
 import { appointmentOf, nextActionOf, toUserSummary } from '../leads/leads.util';
 import { BOARD_STAGES, CARD_RANK, COLUMN_OF } from './opportunities.constants';
 import type {
@@ -60,11 +60,13 @@ export const toStageCounts = (groups: StageGroup[]): StageCount[] =>
       .reduce((sum, group) => sum + group._count._all, 0),
   }));
 
+const JUNK: readonly string[] = JUNK_STATUSES;
+
 export const toLost = ({ customer, owner, vehicles, ...lead }: LostRow): LostOpportunity => ({
   leadId: lead.id,
   name: fullName(customer),
   vehicle: vehicles[0]?.name ?? '',
-  statusCode: lead.statusCode === LeadStatus.junk ? 'junk' : 'lost',
+  statusCode: JUNK.includes(lead.statusCode) ? 'junk' : 'lost',
   reason: lead.statusReason,
   lostAt: lead.closedAt ?? lead.updatedAt,
   owner: owner ? toUserSummary(owner) : null,

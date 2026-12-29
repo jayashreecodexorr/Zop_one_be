@@ -6,19 +6,31 @@ export const TENANTS_API = {
   STATUS: ':id/status',
   RESEND_INVITE: ':id/resend-invite',
   LOGO: 'logo',
+  STATS: 'stats',
   SUMMARY: {
     LIST: 'Dealerships, newest first. search matches the name and the owner name, email and phone',
+    STATS: 'How many dealerships there are, in total and by status',
     GET: 'One dealership with its location',
     CREATE:
-      'Create a dealership with its one location and email an invite to the owner. The owner email must not be a login yet',
+      'Create a dealership with its one location and email an invite to the owner. The owner email must not be a login yet. With send_invite false no email is sent: the dealership is active and the owner logs in with initial_password',
     UPDATE:
       'Edit a dealership and its location. A new owner email is invited while the owner has not accepted',
-    STATUS: 'Suspend or activate a dealership. Not possible while the owner has not accepted',
-    DELETE: 'Delete a dealership (soft delete). Its name can be used again',
+    STATUS:
+      'Deactivate, activate or delete a dealership. delete removes it for good with all its data, files and logins, and only works while the dealership is deactivated or invited. deactivate and activate do not work while the owner has not accepted',
     RESEND_INVITE: 'Email a new invite to the owner. Older links stop working',
     LOGO: 'Upload a logo (multipart field file): PNG, JPG or WebP up to 2 MB. Returns its logoUrl',
   },
 } as const;
+
+/** What PATCH /admin/tenants/:id/status can do. */
+export const TENANT_ACTION = {
+  DEACTIVATE: 'deactivate',
+  ACTIVATE: 'activate',
+  DELETE: 'delete',
+} as const;
+
+/** A dealership can have many rows, so deleting it may take longer than Prisma's 5 seconds. */
+export const ERASE_TRANSACTION = { maxWait: 10_000, timeout: 60_000 } as const;
 
 export const LOGO_FIELD = 'file';
 
@@ -34,3 +46,6 @@ export const LOGO_SIGNATURES = [
     ],
   },
 ];
+
+/** The DMS cannot be connected yet, so every dealership answers this. */
+export const DMS_NOT_CONNECTED = 'not_connected';

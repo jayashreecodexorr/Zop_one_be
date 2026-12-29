@@ -48,6 +48,12 @@ export const vehicleChanges = (input: VehicleInput): Prisma.VehicleUpdateInput =
   odometerKm: input.odometerKm,
   advertisedPrice: input.advertisedPrice,
   availability: input.availability,
+  bodyStyle: input.bodyStyle,
+  interiorColour: input.interiorColour,
+  seats: input.seats,
+  transmission: input.transmission,
+  drivetrain: input.drivetrain,
+  fuelType: input.fuelType,
   extraDetails: input.extraDetails,
   vin: input.vin || undefined,
 });

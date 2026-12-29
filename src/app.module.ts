@@ -18,6 +18,17 @@ import { InventoryModule } from '@modules/crm/inventory/inventory.module';
 import { LeadsModule } from '@modules/crm/leads/leads.module';
 import { ImportsModule } from '@modules/crm/imports/imports.module';
 import { LeadPageModule } from '@modules/crm/lead-page/lead-page.module';
+import { RecordsModule } from '@modules/crm/records/records.module';
+import { NotesModule } from '@modules/crm/notes/notes.module';
+import { ReceiptsModule } from '@modules/crm/receipts/receipts.module';
+import { CreditModule } from '@modules/crm/credit/credit.module';
+import { AppraisalsModule } from '@modules/crm/appraisals/appraisals.module';
+import { WorksheetsModule } from '@modules/crm/worksheets/worksheets.module';
+import { InterestsModule } from '@modules/crm/interests/interests.module';
+import { ScheduleModule } from '@modules/crm/schedule/schedule.module';
+import { CommunicationsModule } from '@modules/crm/communications/communications.module';
+import { LeadRecordsModule } from '@modules/crm/lead-records/lead-records.module';
+import { LeadSummaryModule } from '@modules/crm/lead-summary/lead-summary.module';
 import { OpportunitiesModule } from '@modules/crm/opportunities/opportunities.module';
 import { TeamModule } from '@modules/team/team.module';
 import { MailModule } from '@modules/mail/mail.module';
@@ -46,6 +57,17 @@ import { WorkspaceModule } from '@modules/workspace/workspace.module';
     LeadsModule,
     ImportsModule,
     LeadPageModule,
+    RecordsModule,
+    NotesModule,
+    ReceiptsModule,
+    CreditModule,
+    AppraisalsModule,
+    WorksheetsModule,
+    InterestsModule,
+    ScheduleModule,
+    CommunicationsModule,
+    LeadRecordsModule,
+    LeadSummaryModule,
     OpportunitiesModule,
     TeamModule,
     ApiKeysModule,

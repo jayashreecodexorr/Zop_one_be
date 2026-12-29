@@ -13,7 +13,7 @@ export const OPPORTUNITIES_API = {
 export const OPPORTUNITY_VIEWS = ['mine', 'all'] as const;
 /** Columns of the board, left to right. Visit and test drive share one; sold has none. */
 export const BOARD_STAGES = ['new', 'contacted', 'appointment', 'visit', 'numbers'] as const;
-export const LOST_STATUSES = ['lost', 'junk'] as const;
+export const LOST_STATUSES = ['lost', 'junk', 'junk_lead', 'bought_elsewhere'] as const;
 
 export const OPPORTUNITY_LIMITS = {
   VEHICLE_MAX: 80,

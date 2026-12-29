@@ -77,6 +77,12 @@ export interface VehicleInput {
   odometerKm: number | undefined;
   advertisedPrice: number | undefined;
   availability: VehicleStatus | undefined;
+  bodyStyle: string | undefined;
+  interiorColour: string | undefined;
+  seats: number | undefined;
+  transmission: string | undefined;
+  drivetrain: string | undefined;
+  fuelType: string | undefined;
   extraDetails: ExtraDetail[];
 }
 

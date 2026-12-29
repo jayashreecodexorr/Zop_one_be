@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MESSAGES } from '@common/constants';
 import { LEAD_STATUSES } from '../../leads/leads.constants';
 import { createLeadSchema } from '../../leads/dto/create-lead.dto';
+import { conversationState, leadFieldsShape } from '../../leads/dto/lead-fields.dto';
 import { LEAD_PAGE_LIMITS } from '../lead-page.constants';
 import {
   appointmentSchema,
@@ -40,6 +41,8 @@ export const updateLeadSchema = z
     appointmentStatus: appointmentStatusSchema,
     showroom: showroomSchema,
     requestedItems: requestedItemsSchema,
+    ...leadFieldsShape,
+    conversationState,
   })
   .partial()
   .refine((body) => Object.keys(body).length > 0, { message: MESSAGES.DETAIL.UPDATE_EMPTY })

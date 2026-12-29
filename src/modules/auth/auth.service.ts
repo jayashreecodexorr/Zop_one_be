@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { RoleLevel } from '@prisma/client';
-import { ERROR_CODE } from '@common/constants';
+import { ERROR_CODE, VIEW_PERMISSIONS } from '@common/constants';
 import type { RequestUser } from '@common/types/request-user.types';
 import { AppException } from '@common/utils/app.exception';
 import { hashPassword, verifyPassword } from '@common/utils/password.util';
@@ -64,6 +64,8 @@ export class AuthService {
     if (!profile) {
       throw new AppException(ERROR_CODE.AUTH_INVALID);
     }
-    return { ...profile, isReadOnly: type === 'view' };
+    return type === 'view'
+      ? { ...profile, permissions: [...VIEW_PERMISSIONS], isReadOnly: true }
+      : { ...profile, isReadOnly: false };
   }
 }

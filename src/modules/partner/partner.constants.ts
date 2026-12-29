@@ -36,6 +36,12 @@ export const VEHICLE_FIELDS = {
   odometerKm: ['odometer_km', 'kilometres', 'kilometers', 'mileage', 'odometer', 'km'],
   exteriorColour: ['exterior_colour', 'exterior_color', 'color', 'colour'],
   condition: ['condition'],
+  bodyStyle: ['body_style', 'body', 'body_type'],
+  interiorColour: ['interior_colour', 'interior_color'],
+  seats: ['seats', 'seating'],
+  transmission: ['transmission'],
+  drivetrain: ['drivetrain', 'drive_train'],
+  fuelType: ['fuel_type', 'fuel'],
 } as const;
 
 /** Keys tried first when a body has more than one list. */
@@ -44,6 +50,7 @@ export const VEHICLE_LIST_KEYS = ['vehicles', 'items', 'inventory', 'data'];
 export const YEAR_RANGE = { min: 1900, max: 2100 } as const;
 
 /** Largest value of a PostgreSQL integer column. */
+export const SEATS_MAX = 100;
 export const INT_MAX = 2_147_483_647;
 
 export const TRUE_WORDS = ['true', 'yes', '1', 'y'];
@@ -51,6 +58,8 @@ export const TRUE_WORDS = ['true', 'yes', '1', 'y'];
 export const STATUS_WORDS = {
   sold: ['sold', 'deliver'],
   inTransit: ['transit'],
+  reserved: ['reserv', 'hold'],
+  unavailable: ['unavailable'],
 } as const;
 
 export const CONDITION_WORDS = {

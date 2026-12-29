@@ -22,3 +22,6 @@ export const tenantSchema = z.strictObject({
   /** On edit this changes the dealership's only location. */
   location: locationSchema,
 });
+
+/** sendInvite false makes the dealership active at once: the owner logs in with OWNER_PASSWORD. */
+export const createTenantSchema = tenantSchema.extend({ sendInvite: z.boolean().default(true) });

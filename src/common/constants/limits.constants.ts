@@ -35,6 +35,14 @@ export const LIMITS = {
   SEARCH_MAX: 100,
   DEVICE_MAX: 255,
   LOGO_MAX_BYTES: 2 * MEGABYTE,
+  ATTACHMENT_MAX_BYTES: 10 * MEGABYTE,
+  /** How long a file link works after the page was read. */
+  FILE_LINK_SECONDS: 15 * MINUTE_SECONDS,
+  FILE_NAME_MAX: 255,
+  CODE_MAX: 64,
+  TEXT_MAX: 255,
+  LONG_TEXT_MAX: 10_000,
+  MONEY_MAX: 99_999_999,
   PAGE_SIZE_DEFAULT: 20,
   PAGE_SIZE_MAX: 100,
   API_KEY_NAME_MAX: 80,
@@ -53,3 +61,6 @@ export const LIMITS = {
   PARTNER_LOG_DAYS: 30,
   PARTNER_FAILED_LOG_DAYS: 90,
 } as const;
+
+/** "YYYY-MM-DD" is the start of an ISO date-time. */
+export const ISO_DAY_LENGTH = 10;

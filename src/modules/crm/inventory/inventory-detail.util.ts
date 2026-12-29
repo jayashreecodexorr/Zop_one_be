@@ -35,7 +35,7 @@ export const toVehicleDetail = (
   now: number,
 ): VehicleDetail => ({
   ...toListItem(row, now),
-  photos: row.imageUrl ? [row.imageUrl] : [],
+  photos: row.photos.length ? row.photos : [row.imageUrl].filter(Boolean),
   leads: leads.map(({ id, statusCode, journeyStage, lastActivityAt, customer, owner }) => ({
     id,
     name: fullName(customer),

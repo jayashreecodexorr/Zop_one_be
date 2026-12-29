@@ -1,7 +1,12 @@
 import type { Prisma } from '@prisma/client';
 import type { LeadChanges } from './lead-change.util';
-import { editNote, editTradeIn, editVehicles } from './lead-edit-rows.util';
-import { FIELD_LABELS } from './lead-page.constants';
+import { MESSAGES } from '@common/constants';
+import { openTradeAppraisal } from '../appraisals/trade-appraisal.util';
+import { bdcOf } from '../leads/lead-create.util';
+import { invalid } from '../records/records.util';
+import { editNote, editTradeIn } from './lead-edit-rows.util';
+import { editVehicles } from './lead-edit-vehicles.util';
+import { FIELD_LABELS, PLAIN_KEYS } from './lead-page.constants';
 import {
   PROFILE_SELECT,
   type EditContext,
@@ -16,17 +21,21 @@ const changedFields = (
   lead: LeadState,
   dto: UpdateLeadDto,
 ): Prisma.LeadUncheckedUpdateManyInput => {
-  const differs = <K extends 'storeId' | 'source' | 'campaign' | 'purchaseType'>(key: K) =>
-    dto[key] !== undefined && dto[key] !== lead[key];
+  const fields = PLAIN_KEYS.filter(
+    (key) => dto[key] !== undefined && JSON.stringify(dto[key]) !== JSON.stringify(lead[key]),
+  );
   const profile =
     dto.profile && PROFILE_KEYS.some((key) => dto.profile?.[key] !== lead[key]) ? dto.profile : {};
-  return {
-    ...(differs('storeId') ? { storeId: dto.storeId } : {}),
-    ...(differs('source') ? { source: dto.source } : {}),
-    ...(differs('campaign') ? { campaign: dto.campaign } : {}),
-    ...(differs('purchaseType') ? { purchaseType: dto.purchaseType } : {}),
-    ...profile,
-  };
+  return { ...Object.fromEntries(fields.map((key) => [key, dto[key]])), ...profile };
+};
+
+/** A payment goal needs its period; an older lead without one is asked when either changes. */
+const assertPaymentGoal = (lead: LeadState, data: Prisma.LeadUncheckedUpdateManyInput): void => {
+  const { paymentGoal, paymentFrequency } = { ...lead, ...data };
+  const isTouched = data.paymentGoal !== undefined || data.paymentFrequency !== undefined;
+  if (isTouched && paymentGoal !== null && !paymentFrequency) {
+    throw invalid(MESSAGES.DETAIL.PAYMENT_FREQUENCY);
+  }
 };
 
 /** Field names for the log text; the profile columns count as one. */
@@ -36,10 +45,11 @@ const labelsOf = (data: Prisma.LeadUncheckedUpdateManyInput): string[] => [
 
 const editPeople = (lead: LeadState, dto: UpdateLeadDto, changes: LeadChanges): void => {
   const ownerId = dto.ownerId === undefined ? lead.ownerId : dto.ownerId;
-  const bdcAgentId = dto.bdcAgentId === undefined ? lead.bdcAgentId : dto.bdcAgentId;
-  if (ownerId !== lead.ownerId || bdcAgentId !== lead.bdcAgentId) {
-    changes.update({ ownerId, bdcAgentId });
-    changes.assigned(ownerId, bdcAgentId);
+  const isBdcSent = dto.bdcIds !== undefined || dto.bdcAgentId !== undefined;
+  const bdc = bdcOf(isBdcSent ? dto : lead);
+  if (ownerId !== lead.ownerId || bdc.bdcIds.join() !== lead.bdcIds.join()) {
+    changes.update({ ownerId, ...bdc });
+    changes.assigned(ownerId, bdc.bdcAgentId);
   }
 };
 
@@ -51,7 +61,11 @@ export const editLead = (
   changes: LeadChanges,
 ): void => {
   const data = changedFields(lead, dto);
+  assertPaymentGoal(lead, data);
   changes.update(data);
+  if (data.hasTrade === 'yes') {
+    changes.also((tx, leadId, stamp) => openTradeAppraisal(tx, leadId, lead.source, stamp));
+  }
   const edited = [
     ...labelsOf(data),
     ...editVehicles(lead, context, changes),

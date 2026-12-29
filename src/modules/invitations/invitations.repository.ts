@@ -22,6 +22,13 @@ export class InvitationsRepository {
     });
   }
 
+  async isUsed(tokenHash: string): Promise<boolean> {
+    const count = await this.prisma.invitation.count({
+      where: { tokenHash, acceptedAt: { not: null } },
+    });
+    return count > 0;
+  }
+
   /** Activates the membership, the first password and the dealership. Fails if used meanwhile. */
   accept(
     tokenHash: string,

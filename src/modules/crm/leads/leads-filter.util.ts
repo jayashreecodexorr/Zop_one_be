@@ -1,7 +1,8 @@
-import { LeadStatus, type Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { dayRange } from '@common/utils/date.util';
 import { APP_CONFIG } from '@config/app.config';
 import { OPEN_LEAD_STATUSES } from '../customers/customers.constants';
+import { JUNK_STATUSES } from './leads.constants';
 import type { LeadFilters, ScopeArgs } from './leads.types';
 
 const OPEN = { in: [...OPEN_LEAD_STATUSES] };
@@ -45,7 +46,7 @@ export const leadListWhere = (
   { locationIds, userId, now }: ScopeArgs,
 ): Prisma.LeadWhereInput => ({
   AND: [
-    { statusCode: statusCode ?? { not: LeadStatus.junk } },
+    { statusCode: statusCode ?? { notIn: [...JUNK_STATUSES] } },
     followUpWhere(followUp, now),
     tabWhere(tab, userId, now),
   ],

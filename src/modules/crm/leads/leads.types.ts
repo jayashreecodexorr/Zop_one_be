@@ -17,9 +17,40 @@ export const memberSelect = (dealerId: string) =>
     memberships: { where: { dealerId }, select: { role: { select: { name: true } } } },
   }) satisfies Prisma.UserSelect;
 
+export interface BdcPeople {
+  bdcIds: string[];
+  bdcAgentId: string | null;
+}
+
+/** Columns of the dictionary that only the lead page shows. */
+export const LEAD_FIELDS_SELECT = {
+  subsource: true,
+  leadType: true,
+  bdcIds: true,
+  financeAdvisorId: true,
+  paymentFrequency: true,
+  maxBiweeklyBudget: true,
+  hasTrade: true,
+  cosignerAvailable: true,
+  storeVisitDate: true,
+  beBackAt: true,
+  conversationState: true,
+} satisfies Prisma.LeadSelect;
+
+/** The first time each milestone was reached. */
+export const MILESTONE_SELECT = {
+  firstContactAt: true,
+  firstBookingAt: true,
+  firstVisitAt: true,
+  firstDriveAt: true,
+  firstQuoteAt: true,
+  soldAt: true,
+} satisfies Prisma.LeadSelect;
+
 export const leadListSelect = (dealerId: string) =>
   ({
     id: true,
+    leadNumber: true,
     source: true,
     campaign: true,
     statusCode: true,
@@ -86,6 +117,8 @@ export interface LeadNextAction {
 /** One row of GET /leads and the response of POST /leads. */
 export interface LeadListItem {
   id: string;
+  /** For example L-1001. */
+  leadNumber: string | null;
   name: string;
   /** Empty when not known. */
   phone: string;

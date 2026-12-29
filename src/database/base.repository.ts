@@ -6,7 +6,7 @@ import { AppException } from '@common/utils/app.exception';
 import { PrismaService } from '@database/prisma.service';
 import { TenantContext } from '@middleware/tenant-context';
 
-/** Tables that belong to one dealership, and whether they use soft delete. */
+/** Tables that belong to one dealership, whether they use soft delete, and which are scoped by their lead. */
 const TENANT_MODELS: Readonly<Record<string, TenantModelRule>> = {
   [Prisma.ModelName.Lead]: { softDelete: true },
   [Prisma.ModelName.Customer]: { softDelete: true },
@@ -15,6 +15,35 @@ const TENANT_MODELS: Readonly<Record<string, TenantModelRule>> = {
   [Prisma.ModelName.Membership]: { softDelete: false },
   [Prisma.ModelName.ApiKey]: { softDelete: false },
   [Prisma.ModelName.Team]: { softDelete: false },
+  [Prisma.ModelName.ContactPreference]: { softDelete: false },
+  [Prisma.ModelName.VehiclePreference]: { softDelete: false },
+  [Prisma.ModelName.Inquiry]: { softDelete: false },
+  [Prisma.ModelName.Attachment]: { softDelete: false },
+  [Prisma.ModelName.Activity]: { softDelete: false },
+  [Prisma.ModelName.Lender]: { softDelete: false },
+  [Prisma.ModelName.CreditApplication]: { softDelete: false },
+  [Prisma.ModelName.Applicant]: { softDelete: false },
+  [Prisma.ModelName.ApplicantAddress]: { softDelete: false },
+  [Prisma.ModelName.Employment]: { softDelete: false },
+  [Prisma.ModelName.Receipt]: { softDelete: false },
+  [Prisma.ModelName.Appraisal]: { softDelete: false },
+  [Prisma.ModelName.AppraisalLien]: { softDelete: false },
+  [Prisma.ModelName.AppraisalOffer]: { softDelete: false },
+  [Prisma.ModelName.AppraisalPhoto]: { softDelete: false },
+  [Prisma.ModelName.TestDrive]: { softDelete: false },
+  [Prisma.ModelName.TaxProfile]: { softDelete: false },
+  [Prisma.ModelName.Worksheet]: { softDelete: false },
+  [Prisma.ModelName.WorksheetVersion]: { softDelete: false },
+  [Prisma.ModelName.WorksheetLine]: { softDelete: false },
+  [Prisma.ModelName.PaymentOption]: { softDelete: false },
+  [Prisma.ModelName.Communication]: { softDelete: false },
+  [Prisma.ModelName.Task]: { softDelete: false },
+  [Prisma.ModelName.Appointment]: { softDelete: false },
+  [Prisma.ModelName.LeadVehicle]: { softDelete: false, viaLead: true },
+  [Prisma.ModelName.LeadNote]: { softDelete: false, viaLead: true },
+  [Prisma.ModelName.TradeIn]: { softDelete: false, viaLead: true },
+  [Prisma.ModelName.LeadLog]: { softDelete: false, viaLead: true },
+  [Prisma.ModelName.LeadRequestedItem]: { softDelete: false, viaLead: true },
 };
 
 const CREATE_OPERATIONS = new Set(['create', 'createMany', 'createManyAndReturn']);
@@ -37,6 +66,12 @@ const WHERE_OPERATIONS = new Set([
 function scopeArgs<T>(model: string, operation: string, args: T, dealerId: string): T {
   const rule = TENANT_MODELS[model];
   const { where, data } = (args ?? {}) as QueryArgs;
+  // Rows without their own dealer_id belong to the dealership of their lead; check the lead before a create
+  if (rule?.viaLead) {
+    return CREATE_OPERATIONS.has(operation)
+      ? args
+      : { ...args, where: { ...where, lead: { dealerId, deletedAt: null } } };
+  }
   if (rule && WHERE_OPERATIONS.has(operation)) {
     const softDelete = rule.softDelete ? { deletedAt: null } : {};
     return { ...args, where: { ...where, ...softDelete, dealerId } };
@@ -51,7 +86,7 @@ function scopeArgs<T>(model: string, operation: string, args: T, dealerId: strin
   throw new AppException(ERROR_CODE.INTERNAL_ERROR);
 }
 
-function createTenantClient(prisma: PrismaService, context: TenantContext) {
+export function createTenantClient(prisma: PrismaService, context: TenantContext) {
   return prisma.$extends({
     query: {
       $allModels: {

@@ -6,7 +6,9 @@ import {
   type Prisma,
 } from '@prisma/client';
 import { CLOSED_STATUSES, STAGE_ORDER } from './lead-page.constants';
-import type { LeadChangeSet, LeadState, NextActionInput } from './lead-page.types';
+import { MILESTONES } from '../records/records.constants';
+import type { Milestone } from '../records/records.types';
+import type { BookedTime, LeadChangeSet, LeadState, NextActionInput } from './lead-page.types';
 
 const CLOSED = new Set<string>(CLOSED_STATUSES);
 
@@ -15,7 +17,7 @@ export class LeadChanges {
   readonly set: LeadChangeSet = { data: {}, logs: [], extra: [] };
   private status: LeadStatus;
   private stage: JourneyStage;
-  constructor(lead: LeadState) {
+  constructor(private readonly lead: LeadState) {
     this.status = lead.statusCode;
     this.stage = lead.journeyStage;
   }
@@ -23,11 +25,6 @@ export class LeadChanges {
   /** The status with the changes so far. */
   get currentStatus(): LeadStatus {
     return this.status;
-  }
-
-  get isEmpty(): boolean {
-    const { data, logs, extra } = this.set;
-    return !Object.keys(data).length && !logs.length && !extra.length;
   }
 
   update(data: Prisma.LeadUncheckedUpdateManyInput): void {
@@ -49,8 +46,12 @@ export class LeadChanges {
     });
   }
 
-  /** Moves the journey forward only; an earlier stage is ignored. */
-  advance(stage: JourneyStage): void {
+  /** Moves the journey forward only, and keeps the first time the stage was reached. */
+  advance(stage: Milestone): void {
+    const column = MILESTONES[stage];
+    if (!this.lead[column]) {
+      this.update({ [column]: new Date() });
+    }
     if (STAGE_ORDER.indexOf(stage) > STAGE_ORDER.indexOf(this.stage)) {
       this.moveTo(stage);
     }
@@ -79,18 +80,14 @@ export class LeadChanges {
     this.set.logs.push({ type: LeadLogType.note_pinned });
   }
 
-  /** forAppointment: the call that confirms the booked appointment. */
-  nextAction(next: NextActionInput | null, forAppointment = false): void {
-    this.update({
-      isNextActionForAppointment: !!next && forAppointment,
-      nextActionType: next?.type ?? null,
-      nextActionTitle: next?.title ?? null,
-      nextActionDueAt: next?.dueAt ?? null,
-    });
+  /** Saved as a task; the lead row then shows its earliest open task. isAuto: added by the CRM. */
+  nextAction(next: NextActionInput | null, isAuto = false): void {
+    this.set.nextStep = next && { ...next, isAuto };
   }
 
-  clearAppointment(): void {
-    this.update({ appointmentAt: null, appointmentPurpose: null, isAppointmentConfirmed: false });
+  /** Books or moves the current appointment, or gives it a status; the lead row follows it. */
+  appointment(change: BookedTime | string): void {
+    this.set.appointment = change;
   }
 
   /** Other rows of the lead, written in the same transaction. */

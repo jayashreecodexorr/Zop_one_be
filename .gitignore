@@ -3,3 +3,6 @@ dist/
 .env
 *.log
 uploads/
+
+# Encrypted files of leads
+private-files/

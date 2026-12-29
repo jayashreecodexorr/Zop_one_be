@@ -16,6 +16,10 @@ export const PERMISSION = {
   LEADS_DELETE: 'leads.delete',
   /** Reception: check-in, check-out and appointments, without editing leads. */
   SHOWROOM_MANAGE: 'showroom.manage',
+  /** The full SIN and licence number of a credit applicant, and the finance-only fields. */
+  CREDIT_VIEW_SENSITIVE: 'credit.viewSensitive',
+  /** Approves the prices of a quote before it goes to the customer. */
+  QUOTES_APPROVE: 'quotes.approve',
   DEALERSHIP_MANAGE: 'dealership.manage',
   INTEGRATIONS_MANAGE: 'integrations.manage',
   USERS_INVITE: 'users.invite',
@@ -35,6 +39,8 @@ export const TENANT_PERMISSIONS = [
   'leads.delete',
   'leads.assign',
   'leads.markSold',
+  'credit.viewSensitive',
+  'quotes.approve',
   'opportunities.view',
   'deals.view',
   'customers.view',
@@ -54,4 +60,22 @@ export const TENANT_PERMISSIONS = [
   'roles.manage',
   'roles.view',
   'dealership.manage',
+] as const;
+
+/** What a super admin's read-only view of a dealership may open; every change is refused anyway. */
+export const VIEW_PERMISSIONS = [
+  'dashboard.view',
+  'leads.view',
+  'leads.viewAll',
+  'opportunities.view',
+  'deals.view',
+  'customers.view',
+  'inventory.view',
+  'appointments.view',
+  'tasks.view',
+  'bdcQueue.view',
+  'conversations.view',
+  'teamChat.view',
+  'reports.view',
+  'reports.team',
 ] as const;

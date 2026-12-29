@@ -3,6 +3,7 @@ import { LeadStatus, MembershipStatus, type Prisma } from '@prisma/client';
 import type { PageArgs } from '@common/types/pagination.types';
 import { toPageQuery } from '@common/utils/pagination.util';
 import { BaseRepository } from '@database/base.repository';
+import { openTradeAppraisal } from '../appraisals/trade-appraisal.util';
 import { sameCustomerWhere } from '../customers/customers.util';
 import {
   leadListSelect,
@@ -29,7 +30,7 @@ export class LeadsRepository extends BaseRepository {
     const { dealerId } = this.context;
     const { dto } = lead;
     return this.db.$transaction(async (tx) => {
-      const same = sameCustomerWhere(dto.phone, dto.email);
+      const same = sameCustomerWhere(dto.phone || dto.mobile, dto.email);
       const found =
         dto.customerId ??
         (same
@@ -41,6 +42,10 @@ export class LeadsRepository extends BaseRepository {
         data: newLeadData(lead, dealerId, customerId),
         select: leadListSelect(dealerId),
       });
+      if (dto.hasTrade === 'yes') {
+        const stamp = { dealerId, createdBy: lead.actorId, updatedBy: lead.actorId };
+        await openTradeAppraisal(tx, row.id, dto.source, stamp);
+      }
       return { row, isExistingCustomer: found !== undefined };
     });
   }

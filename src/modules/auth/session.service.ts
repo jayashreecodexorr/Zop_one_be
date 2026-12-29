@@ -42,8 +42,13 @@ export class SessionService {
     private readonly rolesService: RolesService,
   ) {}
 
-  async start(userId: string, client: ClientInfo): Promise<TokenPair> {
-    const scope = await this.resolve(userId, HOME);
+  /** With a dealership the device opens there (an accepted invite), else in the one used last. */
+  async start(
+    userId: string,
+    client: ClientInfo,
+    dealerId: string | null = null,
+  ): Promise<TokenPair> {
+    const scope = await this.resolve(userId, { ...HOME, dealerId });
     const refreshToken = generateToken();
     const sessionId = await this.sessionRepository.create({
       ...client,
@@ -56,7 +61,7 @@ export class SessionService {
     return { accessToken: await this.sign(userId, sessionId, scope), refreshToken };
   }
 
-  /** A suspended dealership, ended view or broken link is noticed here, so within one access token lifetime. */
+  /** A deactivated dealership, ended view or broken link is noticed here, so within one access token lifetime. */
   async refresh(oldToken: string | undefined, client: ClientInfo): Promise<TokenPair> {
     const oldTokenHash = hashToken(oldToken ?? '');
     const session = oldToken ? await this.sessionRepository.findActive(oldTokenHash) : null;

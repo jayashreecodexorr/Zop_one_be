@@ -1,15 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Param,
-  Patch,
-  Post,
-  Query,
-  Req,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
 import { HTTP_STATUS, MESSAGES, PERMISSION } from '@common/constants';
@@ -18,11 +7,11 @@ import { ApiDocs } from '@middleware/api-docs.decorator';
 import { RequirePermission } from '@middleware/auth.decorators';
 import { uuidPipe, ZodValidationPipe } from '@middleware/zod-validation.pipe';
 import { listTenantsSchema, tenantStatusSchema } from './dto/list-tenants.dto';
-import { tenantSchema } from './dto/tenant.dto';
+import { createTenantSchema, tenantSchema } from './dto/tenant.dto';
 import { LogoService } from './logo.service';
-import { TENANTS_API } from './tenants.constants';
+import { TENANT_ACTION, TENANTS_API } from './tenants.constants';
 import { TenantsService } from './tenants.service';
-import type { ListTenantsDto, TenantDto, TenantStatusDto } from './tenants.types';
+import type { CreateTenantDto, ListTenantsDto, TenantDto, TenantStatusDto } from './tenants.types';
 
 const { SUCCESS } = MESSAGES;
 const inviteMessage = (emailSent: boolean, sent: string): string =>
@@ -45,6 +34,13 @@ export class TenantsController {
     return this.tenantsService.list(query);
   }
 
+  @Get(TENANTS_API.STATS)
+  @RequirePermission(PERMISSION.TENANTS_VIEW)
+  @ApiDocs({ summary: TENANTS_API.SUMMARY.STATS })
+  stats() {
+    return this.tenantsService.stats();
+  }
+
   @Get(TENANTS_API.BY_ID)
   @RequirePermission(PERMISSION.TENANTS_VIEW)
   @ApiDocs({ summary: TENANTS_API.SUMMARY.GET })
@@ -53,10 +49,10 @@ export class TenantsController {
   }
 
   @Post()
-  @ApiDocs({ summary: TENANTS_API.SUMMARY.CREATE, body: tenantSchema })
-  async create(@Body(new ZodValidationPipe(tenantSchema)) dto: TenantDto) {
+  @ApiDocs({ summary: TENANTS_API.SUMMARY.CREATE, body: createTenantSchema })
+  async create(@Body(new ZodValidationPipe(createTenantSchema)) dto: CreateTenantDto) {
     const created = await this.tenantsService.create(dto);
-    return new ApiResult(created, inviteMessage(created.emailSent, SUCCESS.CREATED));
+    return new ApiResult(created, inviteMessage(created.emailSent !== false, SUCCESS.CREATED));
   }
 
   @Post(TENANTS_API.LOGO)
@@ -80,16 +76,13 @@ export class TenantsController {
   @ApiDocs({ summary: TENANTS_API.SUMMARY.STATUS, body: tenantStatusSchema })
   async setStatus(
     @Param(TENANTS_API.ID, uuidPipe) id: string,
-    @Body(new ZodValidationPipe(tenantStatusSchema)) { status }: TenantStatusDto,
+    @Body(new ZodValidationPipe(tenantStatusSchema)) { action }: TenantStatusDto,
   ) {
-    return new ApiResult(await this.tenantsService.setStatus(id, status), SUCCESS.UPDATED);
-  }
-
-  @Delete(TENANTS_API.BY_ID)
-  @ApiDocs({ summary: TENANTS_API.SUMMARY.DELETE })
-  async remove(@Param(TENANTS_API.ID, uuidPipe) id: string) {
-    await this.tenantsService.remove(id);
-    return new ApiResult(null, SUCCESS.DELETED);
+    if (action === TENANT_ACTION.DELETE) {
+      await this.tenantsService.remove(id);
+      return new ApiResult(null, SUCCESS.DELETED);
+    }
+    return new ApiResult(await this.tenantsService.setStatus(id, action), SUCCESS.UPDATED);
   }
 
   @Post(TENANTS_API.RESEND_INVITE)

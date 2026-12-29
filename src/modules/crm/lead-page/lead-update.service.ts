@@ -36,8 +36,10 @@ export class LeadUpdateService {
     if (dto.storeId && !(await this.locationScope.allowedIds()).includes(dto.storeId)) {
       throw new AppException(ERROR_CODE.FORBIDDEN, MESSAGES.DETAIL.LOCATION_NOT_ALLOWED);
     }
-    await this.leadPageService.assertMember(dto.ownerId);
-    await this.leadPageService.assertMember(dto.bdcAgentId);
+    const { ownerId, bdcAgentId, financeAdvisorId, bdcIds = [] } = dto;
+    for (const userId of [ownerId, bdcAgentId, financeAdvisorId, ...bdcIds]) {
+      await this.leadPageService.assertMember(userId);
+    }
     const vehicles = dto.vehicles && (await this.nameVehicles(dto.vehicles));
     const { originUserId, userId } = this.context.user;
     const context = { vehicles, actorId: originUserId ?? userId };

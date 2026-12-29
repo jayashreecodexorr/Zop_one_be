@@ -31,8 +31,10 @@ export class LeadsService {
 
   async create(dto: CreateLeadDto): Promise<CreatedLead> {
     const storeId = await this.leadLocation(dto.storeId);
-    await this.assertMember(dto.ownerId);
-    await this.assertMember(dto.bdcAgentId);
+    const { ownerId, bdcAgentId, financeAdvisorId = null, bdcIds = [] } = dto;
+    for (const userId of [ownerId, bdcAgentId, financeAdvisorId, ...bdcIds]) {
+      await this.assertMember(userId);
+    }
     if (dto.customerId && !(await this.leadsRepository.customerExists(dto.customerId))) {
       throw invalid(MESSAGES.DETAIL.CUSTOMER_MISSING);
     }

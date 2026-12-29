@@ -48,6 +48,7 @@ export const toLeadListItem = (
   now: Date,
 ): LeadListItem => ({
   id: lead.id,
+  leadNumber: lead.leadNumber,
   name: fullName(customer),
   phone: customer.phone ?? '',
   email: customer.email ?? '',

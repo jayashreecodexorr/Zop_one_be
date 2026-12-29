@@ -49,9 +49,9 @@ const stockedRange = (now: number, minDays?: number, maxDays?: number): DateRang
         ...(maxDays === undefined ? {} : { gt: daysAgo(now, maxDays + 1) }),
       };
 
-/** Available means in stock or in transit; false asks for the sold ones. */
+/** Available means in stock, in transit or reserved; false asks for the rest. */
 const availableWhere = (isAvailable: boolean): Prisma.VehicleWhereInput => ({
-  availability: isAvailable ? { not: 'sold' } : 'sold',
+  availability: isAvailable ? { notIn: ['sold', 'unavailable'] } : { in: ['sold', 'unavailable'] },
 });
 
 export const vehicleWhere = (filters: VehicleFilters, now: number): Prisma.VehicleWhereInput => {

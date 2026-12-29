@@ -22,6 +22,13 @@ export const VEHICLE_SELECT = {
   advertisedPrice: true,
   imageUrl: true,
   availability: true,
+  bodyStyle: true,
+  interiorColour: true,
+  seats: true,
+  transmission: true,
+  drivetrain: true,
+  fuelType: true,
+  photos: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.VehicleSelect;

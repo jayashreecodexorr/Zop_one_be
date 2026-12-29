@@ -145,6 +145,11 @@ export class ImportsService {
     return file;
   }
 
+  /** Files that still wait for their import, of a dealership that is deleted. */
+  removeFiles(dealerId: string): Promise<void> {
+    return this.importFileRepository.removeAll(dealerId);
+  }
+
   /** Each type has its own permission, so it is checked here and not on the route. */
   private async assertAllowed(type: ImportType): Promise<void> {
     const { roleId, platformRoleId } = this.context.user;

@@ -7,6 +7,7 @@ import { toUserSummary } from '../leads/leads.util';
 import { LocationScopeService } from '../scope/location-scope.service';
 import { LeadChanges } from './lead-change.util';
 import { toLeadDetail } from './lead-detail.util';
+import { isEmptySet } from './lead-save.util';
 import { LeadPageRepository } from './lead-page.repository';
 import type { ChangeResult, LeadDetail, LeadMutation, LeadState } from './lead-page.types';
 
@@ -51,7 +52,7 @@ export class LeadPageService {
     }
     const changes = new LeadChanges(lead);
     const result = mutate(lead, changes);
-    if (!changes.isEmpty) {
+    if (!isEmptySet(changes.set)) {
       // In a linked account the log names the person who signed in
       const { originUserId, userId } = this.context.user;
       await this.leadPageRepository.save(lead, changes.set, originUserId ?? userId);

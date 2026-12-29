@@ -9,7 +9,11 @@ import type {
 } from '@prisma/client';
 import type { z } from 'zod';
 import type { VehicleListItem } from '../inventory/inventory.types';
+import type { TenantTx } from '@common/types/repository.types';
+import type { Stamp } from '../records/records.types';
 import {
+  LEAD_FIELDS_SELECT,
+  MILESTONE_SELECT,
   leadListSelect,
   memberSelect,
   type LeadListItem,
@@ -58,12 +62,14 @@ export const LEAD_STATE_SELECT = {
   campaign: true,
   purchaseType: true,
   ...PROFILE_SELECT,
+  ...LEAD_FIELDS_SELECT,
+  ...MILESTONE_SELECT,
   customer: { select: { firstName: true, lastName: true, email: true } },
   tenant: { select: { name: true } },
   tradeIn: { select: { vehicle: true, tradeValue: true, payoffAmount: true, isAgreed: true } },
   vehicles: { select: { inventoryVehicleId: true, isPrimary: true } },
   notes: {
-    where: { isPinned: true },
+    where: { isPinned: true, recordType: 'lead' },
     select: { body: true },
     orderBy: { createdAt: 'desc' },
     take: 1,
@@ -87,17 +93,38 @@ const LOG_SELECT = {
   actor: { select: { name: true } },
 } satisfies Prisma.LeadLogSelect;
 
+const DETAIL_COUNTS = {
+  notes: { where: { recordType: 'lead' } },
+  inquiries: true,
+  tasks: { where: { status: { in: ['open', 'in_progress'] } } },
+} satisfies Prisma.LeadCountOutputTypeSelect;
+
+const DETAIL_VEHICLES = {
+  select: {
+    id: true,
+    name: true,
+    isPrimary: true,
+    inventoryVehicleId: true,
+    status: true,
+    _count: { select: { worksheets: true } },
+  },
+  orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }],
+} satisfies Prisma.Lead$vehiclesArgs;
+
 export const leadDetailSelect = (dealerId: string) =>
   ({
     ...leadListSelect(dealerId),
     customerId: true,
     tenant: { select: { name: true } },
     bdcAgent: { select: memberSelect(dealerId) },
-    vehicles: {
-      select: { name: true, isPrimary: true, inventoryVehicleId: true },
-      orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }],
-    },
+    vehicles: DETAIL_VEHICLES,
     ...PROFILE_SELECT,
+    ...LEAD_FIELDS_SELECT,
+    ...MILESTONE_SELECT,
+    socialLeadId: true,
+    originalMessage: true,
+    createdAt: true,
+    credit: { select: { id: true, status: true } },
     isFlagged: true,
     isInShowroom: true,
     lastContactAt: true,
@@ -105,13 +132,13 @@ export const leadDetailSelect = (dealerId: string) =>
     tradeIn: { select: { vehicle: true, tradeValue: true, payoffAmount: true, isAgreed: true } },
     requestedItems: { select: { documentType: true, status: true } },
     notes: {
-      where: { isPinned: true },
+      where: { isPinned: true, recordType: 'lead' },
       select: { body: true, createdAt: true, author: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
       take: 1,
     },
     logs: { select: LOG_SELECT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-    _count: { select: { notes: true } },
+    _count: { select: DETAIL_COUNTS },
   }) satisfies Prisma.LeadSelect;
 
 export type LeadDetailRow = Prisma.LeadGetPayload<{ select: ReturnType<typeof leadDetailSelect> }>;
@@ -134,6 +161,8 @@ export interface LogEntry {
 }
 
 export interface LeadVehicleItem {
+  vehicleInterestId: string;
+  status: string;
   name: string;
   isPrimary: boolean;
   /** Null when the vehicle is no longer in the inventory. */
@@ -155,6 +184,13 @@ export interface LeadDetail extends Omit<LeadListItem, 'vehicles'> {
   vehicles: LeadVehicleItem[];
   pinnedNote: { body: string; author: string; at: Date } | null;
   extraDetails: Prisma.JsonValue;
+  fields: Omit<Pick<LeadDetailRow, keyof typeof LEAD_FIELDS_SELECT>, 'storeVisitDate'> & {
+    /** YYYY-MM-DD */
+    storeVisitDate: string | null;
+    socialLeadId: string | null;
+    originalMessage: string | null;
+  };
+  milestones: Pick<LeadDetailRow, keyof typeof MILESTONE_SELECT | 'createdAt'>;
   inquiriesCount: number;
   tasksCount: number;
   notesCount: number;
@@ -173,7 +209,7 @@ export interface LeadDetail extends Omit<LeadListItem, 'vehicles'> {
     | 'maxDownPayment'
     | 'purchaseTimeframe'
   >;
-  credit: null;
+  credit: LeadDetailRow['credit'];
   tradeIn: LeadDetailRow['tradeIn'];
   requestedItems: RequestedItem[];
 }
@@ -192,8 +228,20 @@ export interface LeadChangeSet {
   data: Prisma.LeadUncheckedUpdateManyInput;
   logs: LogDraft[];
   /** Other rows of the lead (vehicles, trade-in, notes, documents), written in the same transaction. */
-  extra: ((tx: Prisma.TransactionClient, leadId: string) => Promise<unknown>)[];
+  extra: ((tx: TenantTx, leadId: string, stamp: Stamp) => Promise<unknown>)[];
+  /** The new next action; null ends the current one, undefined leaves it. */
+  nextStep?: NextStep | null;
+  /** The booked time, or the new status of the current appointment. */
+  appointment?: BookedTime | string;
 }
+
+export interface BookedTime {
+  startsAt: Date;
+  purpose: string;
+}
+
+/** A step the CRM adds by itself does not end the task that is open. */
+export type NextStep = NextActionInput & { isAuto: boolean };
 
 export interface NextActionInput {
   type: NextActionType;

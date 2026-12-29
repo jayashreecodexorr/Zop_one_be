@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { HTTP_STATUS, LIMITS, MESSAGES } from '@common/constants';
+import { HTTP_STATUS, MESSAGES } from '@common/constants';
 import { ApiResult } from '@common/types/api.types';
 import type { RequestUser } from '@common/types/request-user.types';
 import { REFRESH_COOKIE } from '@config/app.config';
@@ -10,9 +10,10 @@ import { CurrentUser, Public } from '@middleware/auth.decorators';
 import { ZodValidationPipe } from '@middleware/zod-validation.pipe';
 import { AUTH_API } from './auth.constants';
 import { AuthService } from './auth.service';
-import type { ClientInfo, LoginDto, LoginResult, SignupDto, TokenPair } from './auth.types';
+import type { LoginDto, SignupDto } from './auth.types';
 import { loginSchema } from './dto/login.dto';
 import { signupSchema } from './dto/signup.dto';
+import { clientInfo, sendTokens } from './session-reply.util';
 import { SessionService } from './session.service';
 
 @ApiTags(AUTH_API.TAG)
@@ -39,8 +40,8 @@ export class AuthController {
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const tokens = await this.authService.login(dto, this.clientInfo(request));
-    return new ApiResult(this.sendTokens(reply, tokens), MESSAGES.SUCCESS.LOGGED_IN);
+    const tokens = await this.authService.login(dto, clientInfo(request));
+    return new ApiResult(sendTokens(reply, tokens), MESSAGES.SUCCESS.LOGGED_IN);
   }
 
   @Public()
@@ -49,8 +50,8 @@ export class AuthController {
   @ApiDocs({ summary: AUTH_API.SUMMARY.REFRESH })
   async refresh(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
     const oldToken = request.cookies[REFRESH_COOKIE.name];
-    const tokens = await this.sessionService.refresh(oldToken, this.clientInfo(request));
-    return this.sendTokens(reply, tokens);
+    const tokens = await this.sessionService.refresh(oldToken, clientInfo(request));
+    return sendTokens(reply, tokens);
   }
 
   /** Public, so a user can log out even after the access token has expired. */
@@ -69,18 +70,5 @@ export class AuthController {
   @ApiDocs({ summary: AUTH_API.SUMMARY.ME })
   me(@CurrentUser() user: RequestUser) {
     return this.authService.me(user);
-  }
-
-  private clientInfo(request: FastifyRequest): ClientInfo {
-    const device = request.headers['user-agent']?.slice(0, LIMITS.DEVICE_MAX) ?? null;
-    return { device, ip: request.ip };
-  }
-
-  private sendTokens(reply: FastifyReply, { accessToken, refreshToken }: TokenPair): LoginResult {
-    reply.setCookie(REFRESH_COOKIE.name, refreshToken, {
-      ...REFRESH_COOKIE.options,
-      maxAge: LIMITS.REFRESH_TOKEN_SECONDS,
-    });
-    return { accessToken, expiresIn: LIMITS.ACCESS_TOKEN_SECONDS };
   }
 }
