@@ -110,11 +110,11 @@ export class TenantsService {
     return toTenantItem(tenant);
   }
 
-  /** For good, with everything that belongs to it. An active dealership is deactivated first. */
+  /** For good, in any status, with everything that belongs to it. */
   async remove(id: string): Promise<void> {
     const { name, email } = await this.getState(id);
     if (!(await this.tenantEraser.erase(id))) {
-      throw new AppException(ERROR_CODE.INVALID_STATE, MESSAGES.DETAIL.DEACTIVATE_FIRST);
+      throw new AppException(ERROR_CODE.NOT_FOUND);
     }
     // Without dealerId: the row it would point to is gone
     await this.auditService.record({

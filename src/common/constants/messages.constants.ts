@@ -68,7 +68,6 @@ export const MESSAGES = {
     OWNER_EMAIL_USED: 'This email already has a login. Use another email',
     OWNER_PASSWORD_OFF: 'Creating without an invite is turned off. Use Create and invite',
     INVITE_PENDING: 'The owner has not accepted the invite yet',
-    DEACTIVATE_FIRST: 'Deactivate the dealership first, then delete it',
     INVITE_DONE: 'The invite has already been accepted',
     ONLY_INVITED: 'Only an invited super admin can get the invite again',
     SELF_DEACTIVATE: 'You cannot deactivate your own account',

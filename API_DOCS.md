@@ -543,11 +543,11 @@ With `send_invite: false` the dealership is `ACTIVE`, `email_sent` is `null` and
 | ------------ | ----------------------------- | --------------------------------------------------------------------- | ------------ |
 | `deactivate` | active                        | `status` becomes `SUSPENDED`; its users cannot log in, all data stays | _Dealership_ |
 | `activate`   | deactivated                   | `status` becomes `ACTIVE`; its users can log in again                 | _Dealership_ |
-| `delete`     | deactivated or invited        | **Hard delete**, cannot be undone (see below)                         | `null`       |
+| `delete`     | in any status                 | **Hard delete**, cannot be undone (see below)                         | `null`       |
 
 `delete` removes the dealership with its location, team, roles, leads, customers, vehicles, notes, appointments, credit applications, uploaded files and API keys. The logins of its people are deleted too, so the name and the emails can be used again; a person who also belongs to another dealership keeps the login. The audit log keeps who deleted it and when.
 
-**Errors:** 409 `INVALID_STATE` (`delete` while the dealership is active; `deactivate` or `activate` while the owner has not accepted the invite), 404 `NOT_FOUND`
+**Errors:** 409 `INVALID_STATE` (`deactivate` or `activate` while the owner has not accepted the invite), 404 `NOT_FOUND`
 
 ### 5.7 Resend the owner invite
 

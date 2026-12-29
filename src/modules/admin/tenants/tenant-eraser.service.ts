@@ -18,7 +18,7 @@ export class TenantEraserService {
     private readonly partnerLogService: PartnerLogService,
   ) {}
 
-  /** False when the dealership is active or already gone; nothing is deleted then. */
+  /** False when the dealership is already gone; nothing is deleted then. */
   async erase(dealerId: string): Promise<boolean> {
     const files = await this.eraserRepository.erase(dealerId);
     if (!files) {

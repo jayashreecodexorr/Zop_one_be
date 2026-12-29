@@ -9,12 +9,12 @@ import type { ErasedFiles } from './tenants.types';
 export class TenantEraserRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** All or nothing. Null when the dealership is active (again) or already gone. */
+  /** All or nothing. Null when the dealership is already gone. */
   erase(dealerId: string): Promise<ErasedFiles | null> {
     return this.prisma.$transaction(async (tx) => {
-      // Locks the row: an invite accepted at the same moment waits, or makes this find nothing
+      // Locks the row: an invite accepted at the same moment waits, and then finds nothing
       const { count } = await tx.tenant.updateMany({
-        where: { id: dealerId, deletedAt: null, status: { not: TenantStatus.ACTIVE } },
+        where: { id: dealerId, deletedAt: null },
         data: { status: TenantStatus.SUSPENDED },
       });
       if (!count) {

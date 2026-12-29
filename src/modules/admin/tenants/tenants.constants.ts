@@ -16,7 +16,7 @@ export const TENANTS_API = {
     UPDATE:
       'Edit a dealership and its location. A new owner email is invited while the owner has not accepted',
     STATUS:
-      'Deactivate, activate or delete a dealership. delete removes it for good with all its data, files and logins, and only works while the dealership is deactivated or invited. deactivate and activate do not work while the owner has not accepted',
+      'Deactivate, activate or delete a dealership. delete removes it for good with all its data, files and logins, in any status. deactivate and activate do not work while the owner has not accepted',
     RESEND_INVITE: 'Email a new invite to the owner. Older links stop working',
     LOGO: 'Upload a logo (multipart field file): PNG, JPG or WebP up to 2 MB. Returns its logoUrl',
   },
