@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 import type { TenantTx } from '@common/types/repository.types';
 import { omitKeys } from '@common/utils/object.util';
 import { BaseRepository } from '@database/base.repository';
-import { NEW_STATUSES } from '../leads/leads.constants';
+import { NEW_STATUS } from '../leads/leads.constants';
 import type { Stamp } from '../records/records.types';
 import { assertSaved, invalid, logActivity, reachMilestone } from '../records/records.util';
 import { MESSAGES } from '@common/constants';
@@ -102,7 +102,7 @@ export class CommunicationsRepository extends BaseRepository {
     const lead = await tx.lead.findFirst({ where: { id: leadId } });
     const isLater = (at: Date | null | undefined) => !at || occurredAt > at;
     const isReached = isContact(row);
-    const isNew = !!lead && NEW_STATUSES.includes(lead.statusCode);
+    const isNew = !!lead && lead.statusCode === NEW_STATUS;
     const data: Prisma.LeadUncheckedUpdateManyInput = {
       ...(isLater(lead?.lastActivityAt)
         ? {

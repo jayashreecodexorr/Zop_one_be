@@ -4,12 +4,15 @@ import { AppException } from '@common/utils/app.exception';
 import { TenantContext } from '@middleware/tenant-context';
 import { InventoryService } from '../inventory/inventory.service';
 import { toUserSummary } from '../leads/leads.util';
+import { JourneyService } from '../journey/journey.service';
+import { LeadOptionsService } from '../lead-options/lead-options.service';
 import { LocationScopeService } from '../scope/location-scope.service';
 import { LeadChanges } from './lead-change.util';
 import { toLeadDetail } from './lead-detail.util';
 import { isEmptySet } from './lead-save.util';
 import { LeadPageRepository } from './lead-page.repository';
-import type { ChangeResult, LeadDetail, LeadMutation, LeadState } from './lead-page.types';
+import type { LeadDetail } from './lead-detail.types';
+import type { ChangeResult, LeadMutation, LeadState } from './lead-page.types';
 
 /**
  * The lead page: reads a lead, and runs every change the same way — check access and state, apply,
@@ -21,6 +24,8 @@ export class LeadPageService {
     private readonly leadPageRepository: LeadPageRepository,
     private readonly locationScope: LocationScopeService,
     private readonly inventoryService: InventoryService,
+    private readonly leadOptions: LeadOptionsService,
+    private readonly journeyService: JourneyService,
     private readonly context: TenantContext,
   ) {}
 
@@ -31,15 +36,21 @@ export class LeadPageService {
     if (!row) {
       throw new AppException(ERROR_CODE.NOT_FOUND);
     }
-    const peopleIds = [...new Set(row.logs.flatMap(({ assigneeIds }) => assigneeIds))];
+    const logged = row.logs.flatMap(({ assigneeIds }) => assigneeIds);
+    const hosts = row.appointments.flatMap(({ hostId }) => hostId ?? []);
+    const peopleIds = [...new Set([...row.bdcIds, ...logged, ...hosts])];
     const vehicleIds = row.vehicles.flatMap(({ inventoryVehicleId: v }) => (v ? [v] : []));
-    const [people, vehicles] = await Promise.all([
+    const [people, vehicles, documents, steps] = await Promise.all([
       this.leadPageRepository.findPeople(peopleIds),
       this.inventoryService.itemsOf(vehicleIds),
+      this.leadOptions.list('document_type'),
+      this.journeyService.steps(),
     ]);
     const lookups = {
       people: new Map(people.map((person) => [person.id, toUserSummary(person)])),
       vehicles,
+      documents,
+      steps,
     };
     return toLeadDetail(row, lookups, new Date());
   }
@@ -50,7 +61,7 @@ export class LeadPageService {
     if (lead.statusCode === 'sold') {
       throw new AppException(ERROR_CODE.INVALID_STATE, MESSAGES.DETAIL.LEAD_SOLD);
     }
-    const changes = new LeadChanges(lead);
+    const changes = new LeadChanges(lead, await this.journeyService.steps());
     const result = mutate(lead, changes);
     if (!isEmptySet(changes.set)) {
       // In a linked account the log names the person who signed in

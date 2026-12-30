@@ -34,12 +34,17 @@ export class CustomerImportService implements ImportPlanner {
         case 'error':
           return personCheck(record, match, 'error');
         case 'repeat':
-          return personCheck(record, match, 'skip', ROW_MESSAGE.sameAs(match.firstRow));
+          return personCheck(record, match, 'skip', ROW_MESSAGE.sameAs(match.usedRow));
         case 'known':
           writes.updates.push(customerUpdate(match.person, match.customer));
           return personCheck(record, match, 'update');
         default:
-          writes.creates.push({ id: randomUUID(), dealerId, ...match.person });
+          writes.creates.push({
+            id: randomUUID(),
+            dealerId,
+            createdBy: this.context.user.userId,
+            ...match.person,
+          });
           return personCheck(record, match, 'new');
       }
     });

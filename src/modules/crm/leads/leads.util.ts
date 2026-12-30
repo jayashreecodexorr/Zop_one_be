@@ -1,5 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { fullName } from '../customers/customers.util';
+import type { StepRow } from '../journey/journey.types';
+import { journeyOf } from '../journey/journey.util';
 import type {
   ContactChannel,
   LeadAppointment,
@@ -46,19 +48,21 @@ export const nextActionOf = (lead: ScheduleFields, now: Date): LeadNextAction | 
 export const toLeadListItem = (
   { customer, owner, vehicles, ...lead }: LeadListRow,
   now: Date,
+  steps: readonly StepRow[],
 ): LeadListItem => ({
   id: lead.id,
   leadNumber: lead.leadNumber,
   name: fullName(customer),
-  phone: customer.phone ?? '',
+  phone: customer.phone ?? customer.mobile ?? '',
   email: customer.email ?? '',
-  contactChannels: contactChannels(customer.phone, customer.email),
+  contactChannels: contactChannels(customer.phone ?? customer.mobile, customer.email),
   owner: owner ? toUserSummary(owner) : null,
-  source: lead.source,
-  campaign: lead.campaign,
+  sourceId: lead.sourceId,
+  campaignId: lead.campaignId,
   statusCode: lead.statusCode,
   purchaseType: lead.purchaseType,
   journeyStage: lead.journeyStage,
+  journey: journeyOf(lead, steps),
   vehicles: vehicles.map(({ name }) => name),
   appointment: appointmentOf(lead),
   nextAction: nextActionOf(lead, now),
@@ -81,8 +85,8 @@ const SORT_ORDERS: Readonly<
   '-name': byName('desc'),
   owner: [{ owner: { name: 'asc' } }],
   '-owner': [{ owner: { name: 'desc' } }],
-  journey: [{ journeyStage: 'asc' }],
-  '-journey': [{ journeyStage: 'desc' }],
+  journey: [{ journeyStep: { position: 'asc' } }],
+  '-journey': [{ journeyStep: { position: 'desc' } }],
 };
 
 /** Newest first unless a sort is asked; "-name" is descending. */

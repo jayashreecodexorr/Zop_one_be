@@ -1,5 +1,6 @@
 import { today } from '@common/utils/day.util';
 import {
+  CALCULATION_PROFILES,
   CHARGE_TYPES,
   FREQUENCIES,
   PRODUCT_CATEGORIES,
@@ -26,6 +27,7 @@ export const valuesOf = (row: VersionRow): CreateWorksheetDto => {
     lines: row.lines.map((line) => ({
       chargeType: choice(CHARGE_TYPES, line.chargeType) ?? 'other_fees',
       category: choice(PRODUCT_CATEGORIES, line.category),
+      productId: line.productId,
       label: line.label,
       isSelected: line.isSelected,
       amount: line.amount?.toNumber() ?? null,
@@ -37,6 +39,7 @@ export const valuesOf = (row: VersionRow): CreateWorksheetDto => {
       ratePercent: option.ratePercent.toNumber(),
       termMonths: option.termMonths,
       frequency: choice(FREQUENCIES, option.frequency) ?? 'monthly',
+      calculationProfileId: choice(CALCULATION_PROFILES, option.calculationProfileId) ?? 'standard',
     })),
     selectedOption: selected < 0 ? null : selected,
   };

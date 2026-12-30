@@ -1,11 +1,14 @@
-import type { RequestedItemKey } from '@prisma/client';
+import type { OptionLabels } from '../lead-options/lead-options.types';
 import type { LeadChanges } from './lead-change.util';
-import { ITEM_LABELS } from './lead-page.constants';
-import type { ItemStatus, LeadChangeSet, LeadState, RequestedItemsDto } from './lead-page.types';
+import type { LeadChangeSet, LeadState, RequestedItemsDto } from './lead-page.types';
 
 /** Missing removes the row; requested and received keep the time of the change. */
 const itemWrite =
-  (key: RequestedItemKey, status: ItemStatus): LeadChangeSet['extra'][number] =>
+  ({
+    documentType: key,
+    status,
+    dueOn,
+  }: RequestedItemsDto[number]): LeadChangeSet['extra'][number] =>
   async (tx, leadId) => {
     if (status === 'missing') {
       await tx.leadRequestedItem.deleteMany({ where: { leadId, documentType: key } });
@@ -16,10 +19,12 @@ const itemWrite =
       status === 'requested' ? { requestedAt: now, receivedAt: null } : { receivedAt: now };
     const { count } = await tx.leadRequestedItem.updateMany({
       where: { leadId, documentType: key },
-      data: { status, reason: null, ...times },
+      data: { status, reason: null, dueOn, ...times },
     });
     if (!count) {
-      await tx.leadRequestedItem.create({ data: { leadId, documentType: key, status, ...times } });
+      await tx.leadRequestedItem.create({
+        data: { leadId, documentType: key, status, dueOn, ...times },
+      });
     }
   };
 
@@ -27,19 +32,22 @@ const itemWrite =
 export const setItems = (
   lead: LeadState,
   items: RequestedItemsDto,
+  labels: OptionLabels,
   changes: LeadChanges,
 ): string[] => {
   const asked: string[] = [];
-  for (const { documentType: key, status } of items) {
+  for (const item of items) {
+    const { documentType: key, status } = item;
+    const label = labels.get(key) ?? key;
     const current =
-      lead.requestedItems.find((item) => item.documentType === key)?.status ?? 'missing';
+      lead.requestedItems.find((row) => row.documentType === key)?.status ?? 'missing';
     if (status === 'requested') {
-      asked.push(ITEM_LABELS[key]);
+      asked.push(label);
     } else if (current !== status) {
-      changes.event('item_status', `${ITEM_LABELS[key]}: ${status}`);
+      changes.event('item_status', `${label}: ${status}`);
     }
     if (status === 'requested' || current !== status) {
-      changes.also(itemWrite(key, status));
+      changes.also(itemWrite(item));
     }
   }
   if (asked.length) {

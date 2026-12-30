@@ -1,4 +1,4 @@
-import type { JourneyStage, LeadStatus, Prisma } from '@prisma/client';
+import type { LeadStatus, Prisma } from '@prisma/client';
 import type { UserSummary } from '../leads/leads.types';
 import { memberSelect } from '../leads/leads.types';
 import type { z } from 'zod';
@@ -83,6 +83,7 @@ export const vehicleLeadSelect = (dealerId: string, vehicleId: string) =>
     id: true,
     statusCode: true,
     journeyStage: true,
+    journeyStep: { select: { label: true } },
     lastActivityAt: true,
     customer: { select: { firstName: true, lastName: true } },
     owner: { select: memberSelect(dealerId) },
@@ -101,7 +102,9 @@ export interface VehicleLead {
   id: string;
   name: string;
   statusCode: LeadStatus;
-  journeyStage: JourneyStage;
+  journeyStage: string;
+  /** The name of the step in the journey of the dealership. */
+  journeyLabel: string;
   owner: UserSummary | null;
   lastActivityAt: Date | null;
 }
@@ -118,17 +121,17 @@ export interface TimelineEvent {
 /** Null: not sent for this vehicle. */
 export interface VehicleSpec {
   vehicleType: string | null;
-  body: string | null;
+  bodyStyle: string | null;
   doors: number | null;
   /** Litres. */
   displacement: number | null;
   cylinders: number | null;
-  passengers: number | null;
-  fuel: string | null;
+  seats: number | null;
+  fuelType: string | null;
   engine: string | null;
   transmission: string | null;
   drivetrain: string | null;
-  interior: string | null;
+  interiorColour: string | null;
   location: string | null;
 }
 

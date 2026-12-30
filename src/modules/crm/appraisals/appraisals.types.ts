@@ -22,6 +22,7 @@ export type AppraisalDocumentDto = z.infer<typeof appraisalDocumentSchema>;
 export type AppraisalNoteDto = z.infer<typeof appraisalNoteSchema>;
 
 export const APPRAISAL_INCLUDE = {
+  lead: { select: { customerId: true } },
   liens: { orderBy: { position: 'asc' } },
   offers: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
   photos: { orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] },

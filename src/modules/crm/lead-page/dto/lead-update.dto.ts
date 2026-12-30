@@ -7,6 +7,7 @@ import { LEAD_PAGE_LIMITS } from '../lead-page.constants';
 import {
   appointmentSchema,
   appointmentStatusSchema,
+  journeyStepSchema,
   nextActionSchema,
   requestedItemsSchema,
   showroomSchema,
@@ -21,11 +22,11 @@ const leadFields = createLeadSchema.shape;
 export const updateLeadSchema = z
   .strictObject({
     storeId: z.uuid(),
-    source: leadFields.source,
-    campaign: leadFields.campaign,
-    ownerId: leadFields.ownerId,
-    bdcAgentId: z.uuid().nullable(),
-    journeyStage: leadFields.journeyStage,
+    sourceId: leadFields.sourceId,
+    campaignId: leadFields.campaignId.unwrap(),
+    ownerId: z.uuid(),
+    bdcIds: leadFields.bdcIds.unwrap(),
+    journeyStep: journeyStepSchema,
     purchaseType: leadFields.purchaseType,
     vehicles: leadFields.vehicles,
     profile: leadFields.profile.unwrap(),

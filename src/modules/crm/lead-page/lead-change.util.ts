@@ -1,11 +1,7 @@
-import {
-  LeadLogType,
-  type JourneyStage,
-  type LeadEvent,
-  type LeadStatus,
-  type Prisma,
-} from '@prisma/client';
-import { CLOSED_STATUSES, STAGE_ORDER } from './lead-page.constants';
+import { LeadLogType, type LeadEvent, type LeadStatus, type Prisma } from '@prisma/client';
+import { isAhead } from '../journey/journey.util';
+import type { StepRow } from '../journey/journey.types';
+import { CLOSED_STATUSES } from './lead-page.constants';
 import { MILESTONES } from '../records/records.constants';
 import type { Milestone } from '../records/records.types';
 import type { BookedTime, LeadChangeSet, LeadState, NextActionInput } from './lead-page.types';
@@ -16,8 +12,12 @@ const CLOSED = new Set<string>(CLOSED_STATUSES);
 export class LeadChanges {
   readonly set: LeadChangeSet = { data: {}, logs: [], extra: [] };
   private status: LeadStatus;
-  private stage: JourneyStage;
-  constructor(private readonly lead: LeadState) {
+  private stage: string;
+  constructor(
+    private readonly lead: LeadState,
+    /** The journey of the dealership, in order. */
+    readonly steps: readonly StepRow[],
+  ) {
     this.status = lead.statusCode;
     this.stage = lead.journeyStage;
   }
@@ -46,24 +46,23 @@ export class LeadChanges {
     });
   }
 
-  /** Moves the journey forward only, and keeps the first time the stage was reached. */
+  /** The work of a step happened: keeps its first time, and moves the journey forward only. */
   advance(stage: Milestone): void {
     const column = MILESTONES[stage];
     if (!this.lead[column]) {
       this.update({ [column]: new Date() });
     }
-    if (STAGE_ORDER.indexOf(stage) > STAGE_ORDER.indexOf(this.stage)) {
-      this.moveTo(stage);
+    if (isAhead(this.steps, stage, this.stage)) {
+      this.reach(stage);
     }
   }
 
-  /** Any stage, forward or back (an edit). */
-  moveTo(stage: JourneyStage): void {
-    if (stage === this.stage) {
-      return;
+  /** Logs a step that is done; the lead moves to it when it is ahead. */
+  reach(stage: string): void {
+    if (isAhead(this.steps, stage, this.stage)) {
+      this.stage = stage;
+      this.update({ journeyStage: stage, stageChangedAt: new Date() });
     }
-    this.stage = stage;
-    this.update({ journeyStage: stage, stageChangedAt: new Date() });
     this.set.logs.push({ type: LeadLogType.journey, stage });
   }
 
@@ -71,8 +70,7 @@ export class LeadChanges {
     this.set.logs.push({ type: LeadLogType.event, event, detail });
   }
 
-  assigned(ownerId: string | null, bdcAgentId: string | null): void {
-    const assigneeIds = [ownerId, bdcAgentId].filter((id): id is string => id !== null);
+  assigned(assigneeIds: string[]): void {
     this.set.logs.push({ type: LeadLogType.assigned, assigneeIds });
   }
 

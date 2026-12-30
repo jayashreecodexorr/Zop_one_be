@@ -17,6 +17,7 @@ import { CustomersModule } from '@modules/crm/customers/customers.module';
 import { InventoryModule } from '@modules/crm/inventory/inventory.module';
 import { LeadsModule } from '@modules/crm/leads/leads.module';
 import { ImportsModule } from '@modules/crm/imports/imports.module';
+import { LeadOptionsModule } from '@modules/crm/lead-options/lead-options.module';
 import { LeadPageModule } from '@modules/crm/lead-page/lead-page.module';
 import { RecordsModule } from '@modules/crm/records/records.module';
 import { NotesModule } from '@modules/crm/notes/notes.module';
@@ -57,6 +58,7 @@ import { WorkspaceModule } from '@modules/workspace/workspace.module';
     InventoryModule,
     LeadsModule,
     ImportsModule,
+    LeadOptionsModule,
     LeadPageModule,
     RecordsModule,
     NotesModule,

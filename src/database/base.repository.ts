@@ -17,6 +17,8 @@ const TENANT_MODELS: Readonly<Record<string, TenantModelRule>> = {
   [Prisma.ModelName.Membership]: { softDelete: false },
   [Prisma.ModelName.ApiKey]: { softDelete: false },
   [Prisma.ModelName.Team]: { softDelete: false },
+  [Prisma.ModelName.LeadOption]: { softDelete: false },
+  [Prisma.ModelName.JourneyStep]: { softDelete: false },
   [Prisma.ModelName.ContactPreference]: { softDelete: false },
   [Prisma.ModelName.VehiclePreference]: { softDelete: false },
   [Prisma.ModelName.Inquiry]: { softDelete: false },
@@ -48,6 +50,22 @@ const TENANT_MODELS: Readonly<Record<string, TenantModelRule>> = {
   [Prisma.ModelName.LeadRequestedItem]: { softDelete: false, viaLead: true },
 };
 
+/** The dictionary's created_by and updated_by, written for records whose own code does not name them. */
+const STAMPED_MODELS = new Set<string>([
+  Prisma.ModelName.Lead,
+  Prisma.ModelName.Customer,
+  Prisma.ModelName.ContactPreference,
+  Prisma.ModelName.Vehicle,
+  Prisma.ModelName.Attachment,
+  Prisma.ModelName.Activity,
+  Prisma.ModelName.AppraisalPhoto,
+  Prisma.ModelName.WorksheetLine,
+  Prisma.ModelName.PaymentOption,
+  Prisma.ModelName.LeadVehicle,
+  Prisma.ModelName.LeadNote,
+  Prisma.ModelName.LeadRequestedItem,
+]);
+
 const CREATE_OPERATIONS = new Set(['create', 'createMany', 'createManyAndReturn']);
 const WHERE_OPERATIONS = new Set([
   'findUnique',
@@ -64,6 +82,21 @@ const WHERE_OPERATIONS = new Set([
   'delete',
   'deleteMany',
 ]);
+
+/** The person of the request on every row that is written; a value the caller gave stays. */
+function stampArgs<T>(model: string, operation: string, args: T, userId: string): T {
+  const { data } = (args ?? {}) as QueryArgs;
+  if (!data || !STAMPED_MODELS.has(model)) {
+    return args;
+  }
+  const stamp = CREATE_OPERATIONS.has(operation)
+    ? { createdBy: userId, updatedBy: userId }
+    : { updatedBy: userId };
+  const stamped = Array.isArray(data)
+    ? (data as object[]).map((row) => ({ ...stamp, ...row }))
+    : { ...stamp, ...data };
+  return { ...args, data: stamped };
+}
 
 function scopeArgs<T>(model: string, operation: string, args: T, dealerId: string): T {
   const rule = TENANT_MODELS[model];
@@ -92,8 +125,11 @@ export function createTenantClient(prisma: PrismaService, context: TenantContext
   return prisma.$extends({
     query: {
       $allModels: {
-        $allOperations: ({ model, operation, args, query }) =>
-          query(scopeArgs(model, operation, args, context.dealerId)),
+        $allOperations: ({ model, operation, args, query }) => {
+          const { originUserId, userId } = context.user;
+          const stamped = stampArgs(model, operation, args, originUserId ?? userId);
+          return query(scopeArgs(model, operation, stamped, context.dealerId));
+        },
       },
     },
   });

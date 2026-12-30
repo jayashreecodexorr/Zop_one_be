@@ -3,6 +3,7 @@ import type { FastifyRequest } from 'fastify';
 import { ERROR_CODE, MESSAGES } from '@common/constants';
 import { AppException } from '@common/utils/app.exception';
 import { today } from '@common/utils/day.util';
+import { LeadOptionsService } from '../lead-options/lead-options.service';
 import { NotesService } from '../notes/notes.service';
 import { AttachmentsService } from '../records/attachments.service';
 import { RecordsService } from '../records/records.service';
@@ -31,6 +32,7 @@ export class AppraisalsService {
     private readonly recordsService: RecordsService,
     private readonly attachmentsService: AttachmentsService,
     private readonly notesService: NotesService,
+    private readonly leadOptions: LeadOptionsService,
   ) {}
 
   async list(leadId: string) {
@@ -45,7 +47,7 @@ export class AppraisalsService {
 
   async create(leadId: string, dto: CreateAppraisalDto) {
     const lead = await this.recordsService.lead(leadId);
-    await this.recordsService.assertMembers([dto.appraiserId]);
+    await this.assertLinks(dto);
     this.assertMarket(dto.marketLow, dto.marketHigh);
     const id = await this.appraisalsRepository.create(lead, dto, this.recordsService.stamp);
     return this.one(id);
@@ -54,7 +56,7 @@ export class AppraisalsService {
   async update(id: string, dto: UpdateAppraisalDto) {
     const row = await this.row(id);
     const next = { ...row, ...dto };
-    await this.recordsService.assertMembers([dto.appraiserId]);
+    await this.assertLinks(dto);
     this.assertMarket(
       dto.marketLow === undefined ? row.marketLow?.toNumber() : dto.marketLow,
       dto.marketHigh === undefined ? row.marketHigh?.toNumber() : dto.marketHigh,
@@ -144,6 +146,11 @@ export class AppraisalsService {
     if (expiresOn && expiresOn < today()) {
       throw refuse(DETAIL.OFFER_EXPIRED);
     }
+  }
+
+  private async assertLinks({ appraiserId, sourceId, featureIds }: CreateAppraisalDto) {
+    await this.recordsService.assertMembers([appraiserId]);
+    await this.leadOptions.assertChoices({ lead_source: sourceId, vehicle_feature: featureIds });
   }
 
   private assertAppraised(next: AppraisedFields) {

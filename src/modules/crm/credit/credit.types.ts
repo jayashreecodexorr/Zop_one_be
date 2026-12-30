@@ -65,7 +65,7 @@ export type ApplicantState = Pick<
   | 'licenceNumber'
   | 'licenceExpiry'
   | 'consentStatus'
-  | 'consentEvidenceId'
+  | 'consentEvidence'
   | 'equifaxScore'
   | 'transunionScore'
   | 'reportDate'

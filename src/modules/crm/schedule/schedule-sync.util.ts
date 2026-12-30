@@ -1,6 +1,6 @@
 import type { TenantTx } from '@common/types/repository.types';
 import { AUTO_ACTIONS, CLOSED_STATUSES } from '../lead-page/lead-page.constants';
-import { OPEN_TASKS, UNRESOLVED } from './schedule.constants';
+import { LIVE_DRIVES, OPEN_TASKS, UNRESOLVED } from './schedule.constants';
 import { actionOf } from './schedule.util';
 
 const CLOSED: readonly string[] = CLOSED_STATUSES;
@@ -35,3 +35,14 @@ export const syncSchedule = async (tx: TenantTx, leadId: string): Promise<void> 
     },
   });
 };
+
+/** A vehicle whose drive did not happen is not booked any more. */
+export const freeVehicles = (tx: TenantTx, leadId: string): Promise<unknown> =>
+  tx.leadVehicle.updateMany({
+    where: {
+      leadId,
+      status: 'test_drive_booked',
+      testDrives: { some: {}, none: { status: { in: [...LIVE_DRIVES] } } },
+    },
+    data: { status: 'interested', rowVersion: { increment: 1 } },
+  });

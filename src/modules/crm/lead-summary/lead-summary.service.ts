@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ERROR_CODE } from '@common/constants';
 import { AppException } from '@common/utils/app.exception';
+import { engagementOf } from '../leads/lead-people.util';
 import { LeadRecordsService } from '../lead-records/lead-records.service';
 import { NotesService } from '../notes/notes.service';
 import { RecordsService } from '../records/records.service';
@@ -9,7 +10,7 @@ import { UNRESOLVED } from '../schedule/schedule.constants';
 import { TasksService } from '../schedule/tasks.service';
 import { WorksheetsService } from '../worksheets/worksheets.service';
 import { LeadSummaryRepository } from './lead-summary.repository';
-import type { Engagement, SummaryRow } from './lead-summary.types';
+import type { SummaryRow } from './lead-summary.types';
 
 @Injectable()
 export class LeadSummaryService {
@@ -45,7 +46,7 @@ export class LeadSummaryService {
       statusCode,
       isFlagged,
       conversationState,
-      engagement: this.engagementOf(row, attempts),
+      engagement: engagementOf(row, attempts),
       nextTask: [...groups.overdue, ...groups.today, ...groups.upcoming][0] ?? null,
       // The list is the latest first
       nextAppointment:
@@ -61,13 +62,6 @@ export class LeadSummaryService {
         version: versions.find(({ vehicleInterestId }) => vehicleInterestId === id) ?? null,
       })),
     };
-  }
-
-  private engagementOf({ lastContactAt }: SummaryRow, attempts: number): Engagement {
-    if (lastContactAt) {
-      return 'engaged';
-    }
-    return attempts ? 'attempted' : 'no_contact';
   }
 
   private milestonesOf(row: SummaryRow) {

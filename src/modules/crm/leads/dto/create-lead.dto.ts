@@ -1,16 +1,10 @@
 import { z } from 'zod';
 import { LIMITS, MESSAGES } from '@common/constants';
+import { optionCode } from '../../lead-options/dto/lead-options.dto';
 import { leadFieldsShape } from './lead-fields.dto';
+import { CUSTOMER_LIMITS, PREFERRED_CHANNELS } from '../../customers/customers.constants';
 import { phoneSchema } from '../../customers/dto/customer.dto';
-import {
-  CUSTOMER_KINDS,
-  LEAD_LIMITS,
-  LEAD_SOURCES,
-  LEAD_STATUSES,
-  LEAD_TYPES,
-  START_STAGES,
-  TIMEFRAMES,
-} from '../leads.constants';
+import { LEAD_LIMITS, LEAD_STATUSES, TIMEFRAMES } from '../leads.constants';
 
 /** Free text where an empty string means "not given"; saved as null. */
 const optionalText = (max: number) =>
@@ -24,7 +18,6 @@ const amount = z.number().int().min(0).max(LEAD_LIMITS.AMOUNT_MAX).nullable();
 
 export const leadProfileSchema = z
   .strictObject({
-    customerKind: z.enum(CUSTOMER_KINDS),
     budgetMin: amount,
     budgetMax: amount,
     paymentGoal: amount,
@@ -36,6 +29,12 @@ export const leadProfileSchema = z
       budgetMin === null || budgetMax === null || budgetMin <= budgetMax,
     { message: MESSAGES.DETAIL.BUDGET_RANGE, path: ['budgetMax'] },
   );
+
+/** The BDC people of the lead; a person sent twice counts once. */
+const bdcIds = z
+  .array(z.uuid())
+  .max(LEAD_LIMITS.BDC_MAX)
+  .transform((ids) => [...new Set(ids)]);
 
 const tradeInSchema = z.strictObject({
   vehicle: z.string().trim().min(1).max(LIMITS.NAME_MAX),
@@ -50,7 +49,6 @@ const vehicleInterestSchema = z.strictObject({
 });
 
 const NO_PROFILE = {
-  customerKind: CUSTOMER_KINDS[0],
   budgetMin: null,
   budgetMax: null,
   paymentGoal: null,
@@ -69,19 +67,23 @@ export const createLeadSchema = z
     lastName: z.string().trim().max(LIMITS.NAME_MAX),
     phone: phoneSchema.or(z.literal('')),
     email: z.email().max(LIMITS.EMAIL_MAX).toLowerCase().or(z.literal('')),
-    source: z.enum(LEAD_SOURCES),
-    campaign: optionalText(LEAD_LIMITS.CAMPAIGN_MAX),
-    ownerId: z.uuid().nullable(),
-    journeyStage: z.enum(START_STAGES),
-    purchaseType: z.enum(LEAD_TYPES),
+    sourceId: optionCode,
+    campaignId: optionCode.nullable().default(null),
+    /** The person who creates the lead when none is given. */
+    ownerId: z.uuid().nullable().default(null),
+    bdcIds: bdcIds.default([]),
+    purchaseType: optionCode.nullable(),
     vehicles: z.array(vehicleInterestSchema).max(LEAD_LIMITS.VEHICLES_MAX),
     note: optionalText(LEAD_LIMITS.NOTE_MAX),
     storeId: z.uuid().optional(),
-    bdcAgentId: z.uuid().nullable().default(null),
     profile: leadProfileSchema.default(NO_PROFILE),
     tradeIn: tradeInSchema.nullable().default(null),
     ...z.strictObject(leadFieldsShape).partial().shape,
     mobile: phoneSchema.or(z.literal('')).default(''),
+    preferredChannel: z.enum(PREFERRED_CHANNELS).nullable().optional(),
+    languageCode: optionalText(CUSTOMER_LIMITS.LANGUAGE_MAX).nullable().optional(),
+    emailOptOut: z.boolean().default(false),
+    smsOptOut: z.boolean().default(false),
     statusCode: z.enum(LEAD_STATUSES).exclude(['sold']).default('not_contacted'),
     socialLeadId: optionalText(LEAD_LIMITS.SOCIAL_ID_MAX).optional(),
     originalMessage: optionalText(LIMITS.LONG_TEXT_MAX).optional(),

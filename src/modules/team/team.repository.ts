@@ -5,6 +5,7 @@ import { PrismaService } from '@database/prisma.service';
 import { TenantContext } from '@middleware/tenant-context';
 import type { NewInvite } from '@modules/invitations/invitations.types';
 import { replaceInvites } from '@modules/invitations/invitations.util';
+import { onTeam, teamOf } from '../crm/leads/lead-people.util';
 import { OPEN_LEAD_STATUSES } from '../crm/customers/customers.constants';
 import { MEMBER_SELECT, type MemberRow, type MovedLead, type NewMember } from './team.types';
 
@@ -31,18 +32,22 @@ export class TeamRepository extends BaseRepository {
     return this.db.membership.findFirst({ where: { userId }, select: MEMBER_SELECT });
   }
 
-  /** Open leads each member owns, by user id. */
+  /** Open leads each member works on, by user id. */
   async openLeadCounts(): Promise<Map<string, number>> {
     const rows = await this.db.lead.groupBy({
-      by: ['ownerId'],
-      where: { statusCode: OPEN, ownerId: { not: null } },
+      by: ['ownerId', 'bdcIds'],
+      where: { statusCode: OPEN },
       _count: { _all: true },
     });
-    return new Map(rows.map((row) => [row.ownerId ?? '', row._count._all]));
+    const counts = new Map<string, number>();
+    for (const { _count: count, ...people } of rows) {
+      teamOf(people).forEach((id) => counts.set(id, (counts.get(id) ?? 0) + count._all));
+    }
+    return counts;
   }
 
-  openLeadCount(ownerId: string): Promise<number> {
-    return this.db.lead.count({ where: { ownerId, statusCode: OPEN } });
+  openLeadCount(userId: string): Promise<number> {
+    return this.db.lead.count({ where: { ...onTeam(userId), statusCode: OPEN } });
   }
 
   async tenantName(): Promise<string> {
@@ -139,27 +144,31 @@ export class TeamRepository extends BaseRepository {
     });
   }
 
-  openLeadsOf(ownerId: string): Promise<MovedLead[]> {
+  openLeadsOf(userId: string): Promise<MovedLead[]> {
     return this.db.lead.findMany({
-      where: { ownerId, statusCode: OPEN },
-      select: { id: true, bdcAgentId: true },
+      where: { ...onTeam(userId), statusCode: OPEN },
+      select: { id: true, ownerId: true, bdcIds: true },
     });
   }
 
-  /** Each moved lead gets an assigned log entry, in the same transaction. */
-  async moveLeads(leads: MovedLead[], toUserId: string, actorId: string): Promise<void> {
+  /** Saves the new teams, one query per team; each lead gets an assigned log entry with it. */
+  async moveLeads(leads: MovedLead[], actorId: string): Promise<void> {
     const { dealerId } = this.context;
+    const teams = Map.groupBy(leads, ({ ownerId, bdcIds }) => [ownerId, ...bdcIds].join());
     await this.prisma.$transaction(async (tx) => {
-      await tx.lead.updateMany({
-        where: { id: { in: leads.map(({ id }) => id) }, dealerId },
-        data: { ownerId: toUserId },
-      });
+      for (const moved of teams.values()) {
+        const { ownerId = null, bdcIds = [] } = moved[0] ?? {};
+        await tx.lead.updateMany({
+          where: { id: { in: moved.map(({ id }) => id) }, dealerId },
+          data: { ownerId, bdcIds, updatedBy: actorId },
+        });
+      }
       await tx.leadLog.createMany({
-        data: leads.map(({ id, bdcAgentId }) => ({
-          leadId: id,
+        data: leads.map((lead) => ({
+          leadId: lead.id,
           actorId,
           type: LeadLogType.assigned,
-          assigneeIds: bdcAgentId ? [toUserId, bdcAgentId] : [toUserId],
+          assigneeIds: teamOf(lead),
         })),
       });
     });

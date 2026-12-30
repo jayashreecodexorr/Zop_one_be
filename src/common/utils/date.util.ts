@@ -32,3 +32,7 @@ export const dayRange = (at: Date, timeZone: string): DayRange => {
   );
   return { start, end: new Date(start.getTime() + LIMITS.DAY_MS) };
 };
+
+/** Both on the same calendar day in the time zone. */
+export const isSameDay = (a: Date, b: Date, timeZone: string): boolean =>
+  dayRange(a, timeZone).start.getTime() === dayRange(b, timeZone).start.getTime();

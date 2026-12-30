@@ -18,7 +18,7 @@ export const TEAM_API = {
       'Deactivate a member: sign-in stops at once (sessions ended). reassignToId moves the open leads first',
     ENABLE: 'Turn a deactivated member back on: active, or invited when they never joined',
     CANCEL: 'Take back an invite not accepted yet; the membership is removed',
-    REASSIGN: 'Move the open leads (open, working, nurture) the member owns to an active member',
+    REASSIGN: 'Move the open leads the member owns to an active member',
   },
 } as const;
 

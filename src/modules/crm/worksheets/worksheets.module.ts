@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AppraisalsModule } from '../appraisals/appraisals.module';
+import { LeadOptionsModule } from '../lead-options/lead-options.module';
 import { ReceiptsModule } from '../receipts/receipts.module';
 import { RecordsModule } from '../records/records.module';
 import { QuoteDraftService } from './quote-draft.service';
@@ -11,7 +12,7 @@ import { WorksheetsRepository } from './worksheets.repository';
 import { WorksheetsService } from './worksheets.service';
 
 @Module({
-  imports: [RecordsModule, ReceiptsModule, AppraisalsModule],
+  imports: [RecordsModule, ReceiptsModule, AppraisalsModule, LeadOptionsModule],
   controllers: [WorksheetsController, TaxProfilesController],
   providers: [
     WorksheetsService,

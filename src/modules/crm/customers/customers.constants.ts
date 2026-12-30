@@ -31,8 +31,6 @@ export const OPEN_LEAD_STATUSES = [
   'not_qualified',
   'only_sell',
   'appointment_booked',
-  'open',
-  'nurture',
 ] as const;
 
 /** The quick filters of the list; new_this_month is by created date, in APP_TIME_ZONE. */

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionCode } from '../../lead-options/dto/lead-options.dto';
 import { LIMITS, MESSAGES } from '@common/constants';
 import {
   count,
@@ -19,6 +20,8 @@ const lineSchema = z
   .strictObject({
     chargeType: z.enum(options.CHARGE_TYPES),
     category: z.enum(options.PRODUCT_CATEGORIES).nullable().default(null),
+    /** An entry of the product list; null for a fee typed for this quote. */
+    productId: optionCode.nullable().default(null),
     label: requiredText(),
     isSelected: z.boolean().default(false),
     amount: money.nullable().default(null),
@@ -36,6 +39,7 @@ const optionSchema = z.strictObject({
   ratePercent: percent,
   termMonths: count(WORKSHEET_LIMITS.TERM_MAX).min(1),
   frequency: z.enum(options.FREQUENCIES),
+  calculationProfileId: z.enum(options.CALCULATION_PROFILES).default('standard'),
 });
 
 const versionFields = z

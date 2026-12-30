@@ -9,7 +9,9 @@ import {
   VEHICLE_REF_SELECT,
   type CustomerWrites,
   type KnownCustomer,
+  type LeadUpdate,
   type LeadWrites,
+  type OpenLead,
   type VehicleRef,
   type VehicleWrites,
 } from './imports.types';
@@ -46,16 +48,20 @@ export class ImportsRepository extends BaseRepository {
   }
 
   /** The newest open lead of each customer, by customer id. */
-  async openLeads(customerIds: string[]): Promise<Map<string, string>> {
+  async openLeads(customerIds: string[]): Promise<Map<string, OpenLead>> {
     if (!customerIds.length) {
       return new Map();
     }
     const leads = await this.db.lead.findMany({
       where: { customerId: { in: customerIds }, statusCode: { in: [...OPEN_LEAD_STATUSES] } },
-      select: { id: true, customerId: true },
+      select: {
+        id: true,
+        customerId: true,
+        vehicles: { select: { id: true, inventoryVehicleId: true, name: true } },
+      },
       orderBy: { createdAt: 'asc' },
     });
-    return new Map(leads.map(({ id, customerId }) => [customerId, id]));
+    return new Map(leads.map(({ customerId, ...lead }) => [customerId, lead]));
   }
 
   findVehicles(stocks: string[], vins: string[]): Promise<VehicleRef[]> {
@@ -63,19 +69,37 @@ export class ImportsRepository extends BaseRepository {
       return Promise.resolve([]);
     }
     return this.db.vehicle.findMany({
-      where: { OR: [{ stockNumber: { in: stocks } }, { vin: { in: vins } }] },
+      where: {
+        OR: [{ stockNumber: { in: stocks, mode: 'insensitive' } }, { vin: { in: vins } }],
+      },
       select: VEHICLE_REF_SELECT,
     });
   }
 
+  /** A row that names a vehicle makes it the main one of the open lead. */
+  private updateLead({ id, data, primaryVehicle }: LeadUpdate) {
+    const { prisma } = this;
+    const { dealerId } = this.context;
+    return [
+      prisma.lead.updateMany({ where: { id, dealerId }, data }),
+      ...(primaryVehicle === undefined
+        ? []
+        : [prisma.leadVehicle.updateMany({ where: { leadId: id }, data: { isPrimary: false } })]),
+      ...(primaryVehicle
+        ? [prisma.leadVehicle.update({ where: { id: primaryVehicle }, data: { isPrimary: true } })]
+        : []),
+    ];
+  }
+
   async saveLeads(writes: LeadWrites): Promise<void> {
-    const { customers, customerUpdates, leads, vehicles, notes, logs } = writes;
+    const { customers, customerUpdates, leadUpdates, leads, vehicles, notes, logs } = writes;
     const { prisma } = this;
     const { dealerId } = this.context;
     await prisma.$transaction([
       ...customerUpdates.map(({ id, data }) =>
         prisma.customer.update({ where: { id, dealerId }, data }),
       ),
+      ...leadUpdates.flatMap((update) => this.updateLead(update)),
       ...chunks(customers).map((data) => prisma.customer.createMany({ data })),
       ...chunks(leads).map((data) => prisma.lead.createMany({ data })),
       ...chunks(vehicles).map((data) => prisma.leadVehicle.createMany({ data })),
@@ -96,12 +120,15 @@ export class ImportsRepository extends BaseRepository {
 
   async saveVehicles({ creates, updates }: VehicleWrites): Promise<void> {
     const { dealerId } = this.context;
+    const { userId } = this.context.user;
+    const rows = creates.map((row) => ({ ...row, createdBy: userId, updatedBy: userId }));
     await this.prisma.$transaction([
-      ...chunks(creates).map((data) =>
-        this.prisma.vehicle.createMany({ data, skipDuplicates: true }),
-      ),
+      ...chunks(rows).map((data) => this.prisma.vehicle.createMany({ data, skipDuplicates: true })),
       ...updates.map(({ id, data }) =>
-        this.prisma.vehicle.update({ where: { id, dealerId }, data }),
+        this.prisma.vehicle.update({
+          where: { id, dealerId },
+          data: { ...data, updatedBy: userId },
+        }),
       ),
     ]);
   }

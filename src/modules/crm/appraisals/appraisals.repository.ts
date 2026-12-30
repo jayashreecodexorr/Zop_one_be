@@ -39,7 +39,7 @@ export class AppraisalsRepository extends BaseRepository {
         data: {
           ...stamp,
           leadId: lead.id,
-          source: lead.source,
+          sourceId: lead.sourceId,
           appraiserId: stamp.createdBy,
           statusCode: 'new_request',
           ...dto,

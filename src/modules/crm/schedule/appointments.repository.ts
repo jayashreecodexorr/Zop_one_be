@@ -5,7 +5,8 @@ import { today } from '@common/utils/day.util';
 import { omitKeys } from '@common/utils/object.util';
 import { BaseRepository } from '@database/base.repository';
 import type { Stamp } from '../records/records.types';
-import { assertSaved, logActivity, reachMilestone } from '../records/records.util';
+import { assertSaved, reachMilestone } from '../records/records.util';
+import { addAppointment, logAppointment, words } from './book-appointment.util';
 import { endDrive } from './next-appointment.util';
 import { syncSchedule } from './schedule-sync.util';
 import {
@@ -17,8 +18,6 @@ import {
   type TimeRange,
   type UpdateAppointmentDto,
 } from './schedule.types';
-
-const words = (code: string): string => code.replaceAll('_', ' ');
 
 @Injectable()
 export class AppointmentsRepository extends BaseRepository {
@@ -54,15 +53,9 @@ export class AppointmentsRepository extends BaseRepository {
 
   create({ lead, stamp }: AppointmentTarget, dto: CreateAppointmentDto): Promise<string> {
     return this.db.$transaction(async (tx) => {
-      const row = await tx.appointment.create({ data: { ...stamp, ...dto, leadId: lead.id } });
-      await tx.lead.updateMany({ where: { id: lead.id }, data: { isMissedAppointment: false } });
-      await reachMilestone(tx, lead.id, 'appointment', stamp.createdBy);
+      const id = await addAppointment(tx, { ...dto, leadId: lead.id }, stamp);
       await syncSchedule(tx, lead.id);
-      const text = `${words(row.appointmentType)} booked`;
-      await this.log(tx, row, stamp, 'appointment_booked', text, {
-        startsAt: [null, row.startsAt.toISOString()],
-      });
-      return row.id;
+      return id;
     });
   }
 
@@ -94,7 +87,7 @@ export class AppointmentsRepository extends BaseRepository {
       const isMoved = startsAt.getTime() !== row.startsAt.getTime();
       const eventCode = isMoved ? 'appointment_moved' : `appointment_${status}`;
       const text = `${words(row.appointmentType)} ${isMoved ? 'moved' : words(status)}`;
-      await this.log(tx, row, stamp, eventCode, text, {
+      await logAppointment(tx, row, stamp, eventCode, text, {
         startsAt: [row.startsAt.toISOString(), startsAt.toISOString()],
         status: [row.status, status],
       });
@@ -105,7 +98,7 @@ export class AppointmentsRepository extends BaseRepository {
     tx: TenantTx,
     { id, leadId }: AppointmentRow,
     status: string,
-    { updatedBy }: Stamp,
+    stamp: Stamp,
   ): Promise<void> {
     const leadChanges: Record<string, Prisma.LeadUncheckedUpdateManyInput> = {
       checked_in: {
@@ -122,28 +115,8 @@ export class AppointmentsRepository extends BaseRepository {
       await tx.lead.updateMany({ where: { id: leadId }, data });
     }
     if (status === 'checked_in' || status === 'completed') {
-      await reachMilestone(tx, leadId, 'visit', updatedBy);
+      await reachMilestone(tx, leadId, 'visit', stamp.updatedBy);
     }
-    await endDrive(tx, id, status);
-  }
-
-  private log(
-    tx: TenantTx,
-    { id, leadId }: Pick<AppointmentRow, 'id' | 'leadId'>,
-    { dealerId, updatedBy }: Stamp,
-    eventCode: string,
-    text: string,
-    changes: Record<string, (string | null)[]>,
-  ): Promise<unknown> {
-    return logActivity(tx, {
-      dealerId,
-      actorId: updatedBy,
-      leadId,
-      recordType: 'appointment',
-      recordId: id,
-      eventCode,
-      summary: `Appointment: ${text}`,
-      changes,
-    });
+    await endDrive(tx, { id, leadId }, status, stamp);
   }
 }

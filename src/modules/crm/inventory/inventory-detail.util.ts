@@ -34,16 +34,16 @@ const timelineOf = (row: VehicleDetailRow, leads: VehicleLeadRow[]): TimelineEve
 
 const specOf = (row: VehicleDetailRow): VehicleSpec => ({
   vehicleType: row.vehicleType,
-  body: row.bodyStyle,
+  bodyStyle: row.bodyStyle,
   doors: row.doors,
   displacement: row.displacement,
   cylinders: row.cylinders,
-  passengers: row.seats,
-  fuel: row.fuelType,
+  seats: row.seats,
+  fuelType: row.fuelType,
   engine: row.engine,
   transmission: row.transmission,
   drivetrain: row.drivetrain,
-  interior: row.interiorColour,
+  interiorColour: row.interiorColour,
   location: row.location?.name ?? null,
 });
 
@@ -66,6 +66,7 @@ const leadOf = (lead: VehicleLeadRow): VehicleLead => ({
   name: fullName(lead.customer),
   statusCode: lead.statusCode,
   journeyStage: lead.journeyStage,
+  journeyLabel: lead.journeyStep.label,
   owner: lead.owner ? toUserSummary(lead.owner) : null,
   lastActivityAt: lead.lastActivityAt,
 });

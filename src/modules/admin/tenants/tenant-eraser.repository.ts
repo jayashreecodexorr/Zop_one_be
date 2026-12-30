@@ -65,6 +65,8 @@ export class TenantEraserRepository {
     await tx.lender.deleteMany({ where });
     await tx.taxProfile.deleteMany({ where });
     await tx.dealerCounter.deleteMany({ where });
+    // The journey steps go with the dealership row: the built-in ones cannot be deleted by themselves
+    await tx.leadOption.deleteMany({ where });
   }
 
   /** The order follows the foreign keys: memberships use roles and locations. */
@@ -95,7 +97,6 @@ export class TenantEraserRepository {
         memberships: none,
         // Nothing of another dealership may still point to the person
         ownedLeads: none,
-        bdcLeads: none,
         createdLeads: none,
         leadNotes: none,
         leadLogs: none,

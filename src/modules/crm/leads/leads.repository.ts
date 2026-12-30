@@ -4,6 +4,7 @@ import type { PageArgs } from '@common/types/pagination.types';
 import { toPageQuery } from '@common/utils/pagination.util';
 import { BaseRepository } from '@database/base.repository';
 import { openTradeAppraisal } from '../appraisals/trade-appraisal.util';
+import { saveContactChoices } from '../customers/customer-contact.util';
 import { sameCustomerWhere } from '../customers/customers.util';
 import {
   leadListSelect,
@@ -38,13 +39,14 @@ export class LeadsRepository extends BaseRepository {
           : undefined);
       const customerId =
         found ?? (await tx.customer.create({ data: newCustomerData(dto, dealerId) })).id;
+      const stamp = { dealerId, createdBy: lead.actorId, updatedBy: lead.actorId };
+      await saveContactChoices(tx, customerId, dto, stamp);
       const row = await tx.lead.create({
         data: newLeadData(lead, dealerId, customerId),
         select: leadListSelect(dealerId),
       });
       if (dto.hasTrade === 'yes') {
-        const stamp = { dealerId, createdBy: lead.actorId, updatedBy: lead.actorId };
-        await openTradeAppraisal(tx, row.id, dto.source, stamp);
+        await openTradeAppraisal(tx, row.id, dto.sourceId, stamp);
       }
       return { row, isExistingCustomer: found !== undefined };
     });
@@ -69,12 +71,11 @@ export class LeadsRepository extends BaseRepository {
 
   /** The counts of the stats, each one query on top of the list scope. */
   async countStats(scope: ScopeArgs, monthStart: Date): Promise<LeadCounts> {
-    const { userId } = scope;
     const tab = (name: ListLeadsDto['tab']) => leadListWhere({ tab: name }, scope);
     const base = tab('all');
     const extras: Record<keyof LeadCounts, Prisma.LeadWhereInput> = {
       total: {},
-      mine: { ownerId: userId },
+      mine: tab('mine'),
       unread: { isUnread: true },
       untouched: { lastActivityAt: null },
       soldMonthToDate: { statusCode: LeadStatus.sold, closedAt: { gte: monthStart } },

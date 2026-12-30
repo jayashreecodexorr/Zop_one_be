@@ -78,7 +78,9 @@ export const vehicleOrder = (
   const key = toCamel(sort?.replace(/^-/, '') ?? 'created_at');
   const field = key === 'daysInStock' ? 'stockedAt' : key;
   const direction = (key === 'daysInStock') !== isDesc ? 'desc' : 'asc';
-  return [{ [field]: direction }, { id: direction }];
+  // Kilometres that are not known come last both ways
+  const order = field === 'odometerKm' ? { sort: direction, nulls: 'last' as const } : direction;
+  return [{ [field]: order }, { id: direction }];
 };
 
 export const toListItem = ({ _count, ...vehicle }: VehicleRow, now: number): VehicleListItem => ({

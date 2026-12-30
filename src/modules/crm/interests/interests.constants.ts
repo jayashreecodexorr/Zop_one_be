@@ -9,8 +9,10 @@ export const INTERESTS_API = {
     LIST: 'Vehicles of the lead with their drives, quotes, photos and counts, the primary first',
     CREATE: 'Add an inventory vehicle; one that is already on the lead is returned as it is',
     UPDATE: 'Status, interest level, feedback or primary; not_interested needs end_reason',
-    DRIVE_CREATE: 'Book a test drive, or record one that happened. Every visit is its own drive',
-    DRIVE_UPDATE: 'Start, complete, cancel or move a drive; completed needs its start and end',
+    DRIVE_CREATE:
+      'Book a test drive, or record one that happened. A booked one joins the appointment of its day, or books it',
+    DRIVE_UPDATE:
+      'Start, complete, cancel or move a drive; completed needs its start and end. The appointment booked with it follows',
   },
 } as const;
 

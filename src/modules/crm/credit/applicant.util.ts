@@ -1,7 +1,8 @@
 import { omitKeys } from '@common/utils/object.util';
 import { today, toDay } from '@common/utils/day.util';
 import { roundCents } from '../receipts/receipts.util';
-import { MASK, MONTHS_IN_YEAR } from './credit.constants';
+import { DEFAULT_CATEGORY, MASK, MONTHS_IN_YEAR } from './credit.constants';
+import type { StoredFile } from '../records/records.types';
 import type { ApplicantRow } from './credit.types';
 
 /** Full months from today to the expiry, at least 0; null while the expiry is not known. */
@@ -40,7 +41,20 @@ const summaryOf = (row: ApplicantRow) => ({
   consentStatus: row.consentStatus,
 });
 
-const detailOf = (row: ApplicantRow) => {
+/** The files of the applicant, each under its field of the dictionary. */
+const filesOf = (id: string, documents: StoredFile[]) => {
+  const files = documents.filter(({ recordId }) => recordId === id);
+  const of = (category: string) => files.filter((file) => file.category === category);
+  return {
+    creditReports: of('credit_report'),
+    incomeProof: of('proof_of_income'),
+    jobLetters: of('job_letter'),
+    bankStatements: of('bank_statement'),
+    otherFiles: of(DEFAULT_CATEGORY),
+  };
+};
+
+const detailOf = (row: ApplicantRow, documents: StoredFile[]) => {
   const gross = row.grossMonthlyIncome?.toNumber() ?? null;
   return {
     dateOfBirth: toDay(row.dateOfBirth),
@@ -54,9 +68,6 @@ const detailOf = (row: ApplicantRow) => {
     permitExpiry: toDay(row.permitExpiry),
     permitRemainingMonths: monthsLeft(row.permitExpiry),
     monthsInCountry: row.monthsInCountry,
-    housingStatus: row.housingStatus,
-    landlordName: row.landlordName,
-    monthlyHousingPayment: row.monthlyHousingPayment,
     grossMonthlyIncome: gross,
     payFrequency: row.payFrequency,
     otherMonthlyIncome: row.otherMonthlyIncome,
@@ -65,7 +76,7 @@ const detailOf = (row: ApplicantRow) => {
       gross === null ? null : roundCents(gross + (row.otherMonthlyIncome?.toNumber() ?? 0)),
     incomeComments: row.incomeComments,
     consentAt: row.consentAt,
-    consentEvidenceId: row.consentEvidenceId,
+    consentEvidence: row.consentEvidence,
     equifaxScore: row.equifaxScore,
     transunionScore: row.transunionScore,
     creditRating: row.creditRating,
@@ -74,12 +85,13 @@ const detailOf = (row: ApplicantRow) => {
     paystubsAvailable: row.paystubsAvailable,
     addresses: row.addresses.map((address) => publicRow(address)),
     employment: row.employment.map((job) => publicRow(job)),
+    ...filesOf(row.id, documents),
   };
 };
 
 /** Without the credit permission every private field is null and the lists are empty. */
-export const toApplicant = (row: ApplicantRow, canSeeCredit: boolean) => {
-  const detail = detailOf(row);
+export const toApplicant = (row: ApplicantRow, documents: StoredFile[], canSeeCredit: boolean) => {
+  const detail = detailOf(row, documents);
   const hidden = Object.fromEntries(
     Object.entries(detail).map(([key, value]) => [key, Array.isArray(value) ? [] : null]),
   );

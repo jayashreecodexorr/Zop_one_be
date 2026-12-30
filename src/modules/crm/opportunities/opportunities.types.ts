@@ -1,4 +1,4 @@
-import type { JourneyStage, LeadSource, Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import type { z } from 'zod';
 import {
   memberSelect,
@@ -7,13 +7,9 @@ import {
   type UserSummary,
 } from '../leads/leads.types';
 import type { boardSchema, lostSchema } from './dto/opportunities.dto';
-import type { BOARD_STAGES, LOST_STATUSES } from './opportunities.constants';
 
 export type BoardDto = z.infer<typeof boardSchema>;
 export type LostDto = z.infer<typeof lostSchema>;
-export type BoardStage = (typeof BOARD_STAGES)[number];
-export type LostStatus = (typeof LOST_STATUSES)[number];
-export type OpenStage = Exclude<JourneyStage, 'sold'>;
 export type BoardFilters = Omit<BoardDto, 'storeId'>;
 
 /** Who asks and where: the base of every board query. */
@@ -31,7 +27,7 @@ const primaryVehicle = {
 export const cardSelect = (dealerId: string) =>
   ({
     id: true,
-    source: true,
+    sourceId: true,
     journeyStage: true,
     stageChangedAt: true,
     isFlagged: true,
@@ -68,8 +64,13 @@ export interface StageGroup {
   _count: { _all: number };
 }
 
+/** A column of the board: a step of the journey; a sold lead has none. */
 export interface StageCount {
-  stage: BoardStage;
+  /** The code of the step. */
+  stage: string;
+  label: string;
+  /** A card may be dropped here by hand; the other columns follow from the work. */
+  isManual: boolean;
   count: number;
 }
 
@@ -81,8 +82,9 @@ export interface OpportunityCard {
   vehicle: string;
   /** How many more vehicles the customer looks at. */
   moreVehicles: number;
-  source: LeadSource;
-  stage: BoardStage;
+  sourceId: string;
+  /** The column of the card. */
+  stage: string;
   owner: UserSummary | null;
   daysInStage: number;
   /** A flagged lead. */
@@ -112,7 +114,7 @@ export interface LostOpportunity {
   leadId: string;
   name: string;
   vehicle: string;
-  statusCode: LostStatus;
+  statusCode: LostRow['statusCode'];
   /** What the user wrote when closing the lead. */
   reason: string | null;
   lostAt: Date;

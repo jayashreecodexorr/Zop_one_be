@@ -64,7 +64,7 @@ export const applicantStateOf = (
     licenceNumber: next.licenceNumber ?? null,
     licenceExpiry: next.licenceExpiry ?? null,
     consentStatus: next.consentStatus ?? '',
-    consentEvidenceId: next.consentEvidenceId ?? null,
+    consentEvidence: next.consentEvidence ?? null,
     equifaxScore: next.equifaxScore ?? null,
     transunionScore: next.transunionScore ?? null,
     reportDate: next.reportDate ?? null,
@@ -78,7 +78,7 @@ export const assertApplicant = (next: ApplicantState): void => {
     [next.role !== PRIMARY && !next.relationship, DETAIL.RELATIONSHIP_MISSING],
     [next.hasOtherIncome && !next.otherIncomeDescription, DETAIL.OTHER_INCOME],
     [next.licenceNumber && !next.licenceExpiry, DETAIL.LICENCE_EXPIRY],
-    [next.consentStatus === 'granted' && !next.consentEvidenceId, DETAIL.CONSENT_EVIDENCE],
+    [next.consentStatus === 'granted' && !next.consentEvidence, DETAIL.CONSENT_EVIDENCE],
     [hasScore && !next.reportDate, DETAIL.REPORT_DATE],
   ]);
 };

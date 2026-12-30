@@ -3,6 +3,7 @@ import { ERROR_CODE, PERMISSION } from '@common/constants';
 import { AppException } from '@common/utils/app.exception';
 import { TenantContext } from '@middleware/tenant-context';
 import { RolesService } from '@modules/roles/roles.service';
+import { JourneyService } from '../journey/journey.service';
 import { LocationScopeService } from '../scope/location-scope.service';
 import { OpportunitiesRepository } from './opportunities.repository';
 import type {
@@ -20,6 +21,7 @@ export class OpportunitiesService {
   constructor(
     private readonly repository: OpportunitiesRepository,
     private readonly scope: LocationScopeService,
+    private readonly journeyService: JourneyService,
     private readonly rolesService: RolesService,
     private readonly context: TenantContext,
   ) {}
@@ -32,15 +34,16 @@ export class OpportunitiesService {
     }
     const scope = await this.scopeOf(storeId);
     const where = boardWhere(filters, scope);
-    const [rows, groups, mine, all, lost] = await Promise.all([
+    const [rows, groups, mine, all, lost, steps] = await Promise.all([
       this.repository.cards(where),
       this.repository.stageGroups(where),
       this.repository.count(mineWhere(scope)),
       seesAll ? this.repository.count(openWhere(scope)) : null,
       this.repository.count(lostWhere(scope)),
+      this.journeyService.steps(),
     ]);
     return {
-      stages: toStageCounts(groups),
+      stages: toStageCounts(steps, groups),
       items: sortCards(rows.map((row) => toCard(row, scope.now))),
       tabs: { mine, all, lost },
     };

@@ -6,6 +6,7 @@ import { TenantContext } from '@middleware/tenant-context';
 import { MailService } from '@modules/mail/mail.service';
 import { RolesService } from '@modules/roles/roles.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { LeadOptionsService } from '../lead-options/lead-options.service';
 import type { NamedVehicle } from '../leads/leads.types';
 import { LocationScopeService } from '../scope/location-scope.service';
 import { editLead } from './lead-edit.util';
@@ -25,6 +26,7 @@ export class LeadUpdateService {
   constructor(
     private readonly leadPageService: LeadPageService,
     private readonly inventoryService: InventoryService,
+    private readonly leadOptions: LeadOptionsService,
     private readonly locationScope: LocationScopeService,
     private readonly rolesService: RolesService,
     private readonly mailService: MailService,
@@ -36,17 +38,27 @@ export class LeadUpdateService {
     if (dto.storeId && !(await this.locationScope.allowedIds()).includes(dto.storeId)) {
       throw new AppException(ERROR_CODE.FORBIDDEN, MESSAGES.DETAIL.LOCATION_NOT_ALLOWED);
     }
-    const { ownerId, bdcAgentId, financeAdvisorId, bdcIds = [] } = dto;
-    for (const userId of [ownerId, bdcAgentId, financeAdvisorId, ...bdcIds]) {
+    const { financeAdvisorId, ownerId, bdcIds = [], requestedItems = [], appointment } = dto;
+    await this.leadOptions.assertChoices({
+      lead_source: dto.sourceId,
+      lead_subsource: dto.subsourceId,
+      campaign: dto.campaignId,
+      purchase_type: dto.purchaseType,
+    });
+    const documents = await this.leadOptions.assertCodes(
+      'document_type',
+      requestedItems.map(({ documentType }) => documentType),
+    );
+    for (const userId of [financeAdvisorId, ownerId, appointment?.hostId, ...bdcIds]) {
       await this.leadPageService.assertMember(userId);
     }
     const vehicles = dto.vehicles && (await this.nameVehicles(dto.vehicles));
     const { originUserId, userId } = this.context.user;
-    const context = { vehicles, actorId: originUserId ?? userId };
+    const context = { vehicles, actorId: originUserId ?? userId, documents };
     const { lead, detail, result } = await this.leadPageService.change(id, (state, changes) => {
       assertOpen(state, dto);
       editLead(state, dto, context, changes);
-      return workLead(state, dto, changes, vehicles ?? state.vehicles);
+      return workLead(state, dto, changes, { documents, vehicles: vehicles ?? state.vehicles });
     });
     const emailSent = result.length ? await this.sendItems(lead, result) : null;
     const message =

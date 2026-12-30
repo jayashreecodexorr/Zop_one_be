@@ -1,10 +1,10 @@
 import { toDay } from '@common/utils/day.util';
-import type { LeadDetail, LeadDetailRow } from './lead-page.types';
+import type { LeadDetail, LeadDetailRow } from './lead-detail.types';
 
 export const fieldsOf = (row: LeadDetailRow): LeadDetail['fields'] => ({
-  subsource: row.subsource,
-  leadType: row.leadType,
+  subsourceId: row.subsourceId,
   bdcIds: row.bdcIds,
+  leadType: row.leadType,
   financeAdvisorId: row.financeAdvisorId,
   paymentFrequency: row.paymentFrequency,
   maxBiweeklyBudget: row.maxBiweeklyBudget,

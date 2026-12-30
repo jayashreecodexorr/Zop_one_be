@@ -4,6 +4,9 @@ import { omitKeys } from '@common/utils/object.util';
 import { BaseRepository } from '@database/base.repository';
 import type { Stamp } from '../records/records.types';
 import { assertSaved, logActivity, reachMilestone } from '../records/records.util';
+import { appointmentOfDrive } from '../schedule/drive-appointment.util';
+import { endDriveAppointment } from '../schedule/own-appointment.util';
+import { freeVehicles } from '../schedule/schedule-sync.util';
 import { BEFORE_DRIVE } from './interests.constants';
 import {
   INTEREST_INCLUDE,
@@ -99,25 +102,18 @@ export class InterestsRepository extends BaseRepository {
     dto: DriveChange,
     stamp: Stamp,
   ): Promise<void> {
-    const { rowVersion = drive?.rowVersion, ...data } = dto;
-    const { id: vehicleInterestId, leadId } = interest;
+    const { leadId } = interest;
     return this.db.$transaction(async (tx) => {
-      let id = drive?.id;
-      if (id) {
-        const { count } = await tx.testDrive.updateMany({
-          where: { id, rowVersion },
-          data: { ...data, updatedBy: stamp.updatedBy, rowVersion: { increment: 1 } },
-        });
-        assertSaved(count);
-      } else {
-        const created = await tx.testDrive.create({
-          data: { ...stamp, ...data, leadId, vehicleInterestId },
-        });
-        id = created.id;
-      }
+      // Locked first, so two drives saved at once do not book two appointments
+      await tx.lead.updateMany({ where: { id: leadId }, data: { updatedAt: new Date() } });
+      const appointmentId = await this.appointmentOf(tx, leadId, drive, dto, stamp);
+      const id = await this.writeDrive(tx, interest, drive, { ...dto, appointmentId }, stamp);
       const status = dto.status ?? drive?.status ?? 'booked';
       if (status !== drive?.status) {
         await this.moveInterest(tx, interest, status, stamp.updatedBy);
+        if (drive && (status === 'cancelled' || status === 'no_show')) {
+          await endDriveAppointment(tx, drive, status, stamp);
+        }
       }
       const summary = `Test drive of ${interest.name}: ${status.replaceAll('_', ' ')}`;
       await logActivity(tx, {
@@ -131,6 +127,52 @@ export class InterestsRepository extends BaseRepository {
         changes: { status: [drive?.status ?? null, status] },
       });
     });
+  }
+
+  private async writeDrive(
+    tx: TenantTx,
+    { id: vehicleInterestId, leadId }: InterestRow,
+    drive: DriveRow | null,
+    { rowVersion = drive?.rowVersion, ...data }: DriveChange,
+    stamp: Stamp,
+  ): Promise<string> {
+    if (!drive) {
+      const row = { ...stamp, ...data, leadId, vehicleInterestId };
+      return (await tx.testDrive.create({ data: row })).id;
+    }
+    const { count } = await tx.testDrive.updateMany({
+      where: { id: drive.id, rowVersion },
+      data: { ...data, updatedBy: stamp.updatedBy, rowVersion: { increment: 1 } },
+    });
+    assertSaved(count);
+    return drive.id;
+  }
+
+  /**
+   * The appointment of the drive, or undefined to leave it as it is. A booked drive gets the one of
+   * its day; an appointment named in the body is used as it is (null: none).
+   */
+  private async appointmentOf(
+    tx: TenantTx,
+    leadId: string,
+    drive: DriveRow | null,
+    { appointmentId, scheduledAt, status: newStatus }: DriveChange,
+    stamp: Stamp,
+  ): Promise<string | null | undefined> {
+    const current = { id: drive?.id, leadId, appointmentId: drive?.appointmentId ?? null };
+    if (appointmentId !== undefined) {
+      if (appointmentId !== current.appointmentId) {
+        await endDriveAppointment(tx, current, 'cancelled', stamp);
+      }
+      return appointmentId;
+    }
+    const status = newStatus ?? drive?.status ?? 'booked';
+    const at = scheduledAt ?? drive?.scheduledAt;
+    const isMoved = at?.getTime() !== drive?.scheduledAt?.getTime();
+    if (status !== 'booked' || !at || (drive?.status === 'booked' && !isMoved)) {
+      return undefined;
+    }
+    return appointmentOfDrive(tx, { ...current, at }, stamp);
   }
 
   private async moveInterest(
@@ -151,6 +193,8 @@ export class InterestsRepository extends BaseRepository {
     }
     if (isDone) {
       await reachMilestone(tx, leadId, 'test_drive', actorId);
+    } else {
+      await freeVehicles(tx, leadId);
     }
   }
 

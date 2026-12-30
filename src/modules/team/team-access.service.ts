@@ -5,6 +5,7 @@ import { AppException } from '@common/utils/app.exception';
 import { TenantContext } from '@middleware/tenant-context';
 import { AUDIT_ACTION } from '@modules/audit/audit.constants';
 import { LiveSessionService } from '@modules/auth/live-session.service';
+import { replaceMember } from './team.util';
 import { TeamRepository } from './team.repository';
 import { TeamService } from './team.service';
 import type {
@@ -60,7 +61,7 @@ export class TeamAccessService {
     return this.teamService.item(row);
   }
 
-  /** The open leads the member owns go to another active member; the BDC agent stays. */
+  /** The open leads the member works on go to another active member; the rest of the team stays. */
   async reassign(userId: string, { toUserId }: ReassignLeadsDto): Promise<ReassignResult> {
     const member = await this.teamService.get(userId);
     const target = toUserId === userId ? null : await this.teamRepository.findMember(toUserId);
@@ -70,7 +71,10 @@ export class TeamAccessService {
     const leads = await this.teamRepository.openLeadsOf(userId);
     if (leads.length) {
       const { originUserId, userId: actorId } = this.context.user;
-      await this.teamRepository.moveLeads(leads, toUserId, originUserId ?? actorId);
+      await this.teamRepository.moveLeads(
+        replaceMember(leads, userId, toUserId),
+        originUserId ?? actorId,
+      );
     }
     await this.teamService.audit(AUDIT_ACTION.REASSIGN, member, { toUserId, moved: leads.length });
     return { moved: leads.length };

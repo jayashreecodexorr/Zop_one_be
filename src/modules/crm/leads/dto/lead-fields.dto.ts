@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { day, optionalText, time } from '../../records/dto/fields.dto';
+import { optionCode } from '../../lead-options/dto/lead-options.dto';
+import { day, time } from '../../records/dto/fields.dto';
 import {
   CONVERSATION_STATES,
   LEAD_KINDS,
@@ -10,9 +11,8 @@ import {
 
 /** Fields of pages 4 and 5 of the dictionary that a new lead and an edit share. */
 export const leadFieldsShape = {
-  subsource: optionalText(),
+  subsourceId: optionCode.nullable(),
   leadType: z.enum(LEAD_KINDS).nullable(),
-  bdcIds: z.array(z.uuid()).max(LEAD_LIMITS.BDC_MAX),
   financeAdvisorId: z.uuid().nullable(),
   paymentFrequency: z.enum(PAYMENT_FREQUENCIES).nullable(),
   maxBiweeklyBudget: z.number().int().min(0).max(LEAD_LIMITS.AMOUNT_MAX).nullable(),

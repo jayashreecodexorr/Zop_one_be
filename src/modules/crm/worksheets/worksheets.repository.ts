@@ -141,6 +141,7 @@ export class WorksheetsRepository extends BaseRepository {
     const { id } = await tx.worksheetVersion.create({
       data: { ...stamp, ...data.columns, worksheetId, versionNumber },
     });
+    await tx.worksheet.updateMany({ where: { id: worksheetId }, data: { latestVersionId: id } });
     await this.saveLists(tx, id, data, stamp);
   }
 

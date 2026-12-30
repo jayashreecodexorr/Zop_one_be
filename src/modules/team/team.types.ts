@@ -1,4 +1,5 @@
 import type { MembershipStatus, Prisma } from '@prisma/client';
+import type { LeadPeople } from '../crm/leads/leads.types';
 import type { z } from 'zod';
 import type {
   disableMemberSchema,
@@ -81,8 +82,5 @@ export interface ReassignResult {
   moved: number;
 }
 
-/** An open lead a reassign moves, with its BDC agent for the log. */
-export interface MovedLead {
-  id: string;
-  bdcAgentId: string | null;
-}
+/** An open lead a reassign moves, with its team. */
+export type MovedLead = LeadPeople & { id: string };

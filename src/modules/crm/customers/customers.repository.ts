@@ -88,12 +88,14 @@ export class CustomersRepository extends BaseRepository {
   /** A flag changed here is also a line in the preference history. */
   update(row: CustomerRow, dto: UpdateCustomerDto, actorId: string): Promise<void> {
     const { rowVersion = row.rowVersion, ...data } = dto;
+    const { phone, mobile } = { ...row, ...data };
+    const number = phone || mobile;
     return this.db.$transaction(async (tx) => {
       const { count } = await tx.customer.updateMany({
         where: { id: row.id, rowVersion },
         data: {
           ...data,
-          ...(data.phone === undefined ? {} : { phoneKey: data.phone && toPhoneKey(data.phone) }),
+          phoneKey: number && toPhoneKey(number),
           updatedBy: actorId,
           rowVersion: { increment: 1 },
         },

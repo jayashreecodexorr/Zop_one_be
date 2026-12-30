@@ -1,36 +1,39 @@
-import type { RequestedItemStatus } from '@prisma/client';
-import { ITEM_KEYS } from './lead-page.constants';
+import { toDay } from '@common/utils/day.util';
+import type { OptionRow } from '../lead-options/lead-options.types';
+import { TRADE_DOCUMENT } from './lead-page.constants';
 import type {
   DetailLookups,
   LeadDetailRow,
   LogEntry,
   LogRow,
   RequestedItem,
-} from './lead-page.types';
+} from './lead-detail.types';
 
 /** Entries with no person, for example from a partner or a job. */
 export const SYSTEM_AUTHOR = 'System';
 
-/** The short list of the lead page: a verified file was received, a rejected one is asked again. */
-const itemStatus = (status?: RequestedItemStatus): RequestedItem['status'] => {
-  if (status === 'verified') {
-    return 'received';
-  }
-  return status === 'rejected'
-    ? 'requested'
-    : status === 'waived'
-      ? 'missing'
-      : (status ?? 'missing');
-};
-
-/** Every document in a fixed order; a key with no row is missing. The payoff only with a trade-in. */
-export const itemsOf = (row: LeadDetailRow): RequestedItem[] => {
-  const statuses = new Map(
-    row.requestedItems.map(({ documentType, status }) => [documentType, status]),
-  );
-  return ITEM_KEYS.filter((key) => key !== 'trade_payoff' || row.tradeIn || statuses.has(key)).map(
-    (key) => ({ documentType: key, status: itemStatus(statuses.get(key)) }),
-  );
+/**
+ * The default documents of the dealership and the others asked for on this lead; one with no row is
+ * missing. The payoff only with a trade-in.
+ */
+export const itemsOf = (row: LeadDetailRow, documents: OptionRow[]): RequestedItem[] => {
+  const asked = new Map(row.requestedItems.map((item) => [item.documentType, item]));
+  return documents
+    .filter(
+      ({ code, isDefault }) =>
+        asked.has(code) || (isDefault && (code !== TRADE_DOCUMENT || row.tradeIn)),
+    )
+    .map(({ code, label }) => {
+      const item = asked.get(code);
+      return {
+        id: item?.id ?? null,
+        documentType: code,
+        label,
+        status: item?.status ?? 'missing',
+        dueOn: toDay(item?.dueOn ?? null),
+        reason: item?.reason ?? null,
+      };
+    });
 };
 
 export const toLogEntry = (log: LogRow, { people }: DetailLookups): LogEntry => {

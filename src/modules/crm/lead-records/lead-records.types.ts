@@ -12,6 +12,7 @@ import type {
 export type CreateInquiryDto = z.infer<typeof createInquirySchema>;
 export type CreatePreferenceDto = z.infer<typeof createPreferenceSchema>;
 export type UpdatePreferenceDto = z.infer<typeof updatePreferenceSchema>;
+export type PreferredVehicle = Pick<CreatePreferenceDto, 'makeId' | 'modelId'>;
 export type CreateItemDto = z.infer<typeof createItemSchema>;
 export type UpdateItemDto = z.infer<typeof updateItemSchema>;
 

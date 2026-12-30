@@ -53,12 +53,21 @@ const place = z
   });
 
 /** A home of the applicant. The employer address comes with its job. */
-const homeSchema = z.strictObject({
-  id: z.uuid().optional(),
-  addressType: z.enum(['current_home', 'previous_home']),
-  durationMonths: months,
-  place,
-});
+const homeSchema = z
+  .strictObject({
+    id: z.uuid().optional(),
+    addressType: z.enum(['current_home', 'previous_home']),
+    durationMonths: months,
+    place,
+    /** Of the current home only; the monthly cost is zero for no payment and null when unknown. */
+    housingStatus: code(options.HOUSING_STATUSES).default(null),
+    landlordName: optionalText().default(null),
+    monthlyHousingPayment: money.nullable().default(null),
+  })
+  .refine(({ addressType, housingStatus }) => addressType !== 'current_home' || housingStatus, {
+    message: MESSAGES.DETAIL.HOUSING_STATUS,
+    path: ['housingStatus'],
+  });
 
 const jobSchema = z
   .strictObject({
@@ -97,9 +106,6 @@ const applicantFields = z.strictObject({
   residencyStatus: code(options.RESIDENCY_STATUSES),
   permitExpiry: day.nullable(),
   monthsInCountry: months.nullable(),
-  housingStatus: code(options.HOUSING_STATUSES),
-  landlordName: optionalText(),
-  monthlyHousingPayment: money.nullable(),
   grossMonthlyIncome: money.nullable(),
   payFrequency: code(options.PAY_FREQUENCIES),
   otherMonthlyIncome: money.nullable(),
@@ -107,7 +113,7 @@ const applicantFields = z.strictObject({
   incomeVerification: z.enum(options.INCOME_CHECKS),
   incomeComments: longText,
   consentStatus: z.enum(options.CONSENT_STATUSES),
-  consentEvidenceId: z.uuid().nullable(),
+  consentEvidence: z.uuid().nullable(),
   equifaxScore: count(CREDIT_LIMITS.SCORE_MAX).nullable(),
   transunionScore: count(CREDIT_LIMITS.SCORE_MAX).nullable(),
   creditRating: code(options.CREDIT_RATINGS),

@@ -3,15 +3,17 @@ import { ERROR_CODE, MESSAGES } from '@common/constants';
 import { AppException } from '@common/utils/app.exception';
 import { toDay } from '@common/utils/day.util';
 import { omitKeys } from '@common/utils/object.util';
+import { LeadOptionsService } from '../lead-options/lead-options.service';
 import { RecordsService } from '../records/records.service';
 import { invalid } from '../records/records.util';
-import { DOCUMENT_TYPES, FULFILLED } from './lead-records.constants';
+import { FULFILLED } from './lead-records.constants';
 import { LeadRecordsRepository } from './lead-records.repository';
 import type {
   CreateInquiryDto,
   CreateItemDto,
   CreatePreferenceDto,
   PreferenceRow,
+  PreferredVehicle,
   RecordTarget,
   UpdateItemDto,
   UpdatePreferenceDto,
@@ -25,6 +27,7 @@ export class LeadRecordsService {
   constructor(
     private readonly leadRecordsRepository: LeadRecordsRepository,
     private readonly recordsService: RecordsService,
+    private readonly leadOptions: LeadOptionsService,
   ) {}
 
   async inquiries(leadId: string) {
@@ -43,15 +46,21 @@ export class LeadRecordsService {
 
   async addInquiry(leadId: string, dto: CreateInquiryDto) {
     const target = await this.target(leadId);
-    const { externalId, source } = dto;
+    const { externalId, sourceId } = dto;
     const { storeId } = target.lead;
     const same =
-      externalId && (await this.leadRecordsRepository.findSameInquiry(storeId, source, externalId));
+      externalId &&
+      (await this.leadRecordsRepository.findSameInquiry(storeId, sourceId, externalId));
     if (same && same.leadId !== leadId) {
       throw new AppException(ERROR_CODE.ALREADY_EXISTS);
     }
     if (!same) {
-      const { vehicleInterestId, communicationId } = dto;
+      const { vehicleInterestId, communicationId, inquiryType, campaignId } = dto;
+      await this.leadOptions.assertChoices({
+        lead_source: sourceId,
+        campaign: campaignId,
+        inquiry_type: inquiryType,
+      });
       await this.recordsService.assertBelongs('vehicle_interest', vehicleInterestId, leadId);
       await this.recordsService.assertBelongs('communication', communicationId, leadId);
       await this.leadRecordsRepository.addInquiry(target, dto);
@@ -66,15 +75,14 @@ export class LeadRecordsService {
   }
 
   async addPreference(leadId: string, dto: CreatePreferenceDto) {
-    this.assertMake(dto.make, dto.model);
+    await this.assertMake(dto);
     await this.leadRecordsRepository.addPreference(await this.target(leadId), dto);
     return this.preferences(leadId);
   }
 
   async updatePreference(id: string, dto: UpdatePreferenceDto) {
     const row = await this.preference(id);
-    const { make, model } = { ...row, ...dto };
-    this.assertMake(make, model);
+    await this.assertMake({ ...row, ...dto });
     await this.leadRecordsRepository.updatePreference(row, dto, this.recordsService.stamp);
     return this.preferences(row.leadId);
   }
@@ -87,8 +95,11 @@ export class LeadRecordsService {
 
   async items(leadId: string) {
     await this.recordsService.lead(leadId);
-    const rows = await this.leadRecordsRepository.items(leadId);
-    const order: readonly string[] = DOCUMENT_TYPES;
+    const [rows, documents] = await Promise.all([
+      this.leadRecordsRepository.items(leadId),
+      this.leadOptions.list('document_type'),
+    ]);
+    const order = documents.map(({ code }) => code);
     return {
       items: rows
         .map((row) => ({ ...omitKeys(row, 'updatedAt'), dueOn: toDay(row.dueOn) }))
@@ -99,6 +110,7 @@ export class LeadRecordsService {
   }
 
   async addItem(leadId: string, dto: CreateItemDto) {
+    await this.leadOptions.assertCodes('document_type', [dto.documentType]);
     const target = await this.target(leadId);
     const rows = await this.leadRecordsRepository.items(leadId);
     if (rows.some(({ documentType }) => documentType === dto.documentType)) {
@@ -122,10 +134,11 @@ export class LeadRecordsService {
     return this.items(row.leadId);
   }
 
-  private assertMake(make?: string | null, model?: string | null): void {
-    if (model && !make) {
+  private async assertMake({ makeId, modelId }: PreferredVehicle): Promise<void> {
+    if (modelId && !makeId) {
       throw invalid(MESSAGES.DETAIL.MAKE_REQUIRED);
     }
+    await this.leadOptions.assertChoices({ vehicle_make: makeId, vehicle_model: modelId });
   }
 
   private async preference(id: string): Promise<PreferenceRow> {

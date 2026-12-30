@@ -4,10 +4,10 @@ import { LIMITS } from '@common/constants';
 import { vehicleName } from '../inventory/inventory.util';
 import { LEAD_LIMITS } from '../leads/leads.constants';
 import { sourceOf, typeOf } from './lead-words.util';
-import { IMPORT_LOG_DETAIL } from './imports.constants';
 import type { LeadImportScope, LeadRowArgs, LeadWrites } from './imports.types';
 
 export const emptyLeadWrites = (): LeadWrites => ({
+  leadUpdates: [],
   customers: [],
   customerUpdates: [],
   leads: [],
@@ -16,31 +16,21 @@ export const emptyLeadWrites = (): LeadWrites => ({
   logs: [],
 });
 
-const noteOf = (values: Record<string, string>): string =>
-  (values.notes ?? '').slice(0, LEAD_LIMITS.NOTE_MAX);
-
-/** A duplicate: the open lead stays and gets the notes of the row as a pinned note. */
-export const addToOpenLead = (
+/** The notes of the row, pinned on the lead. */
+export const addNote = (
   writes: LeadWrites,
   leadId: string,
   values: Record<string, string>,
   actorId: string,
 ): void => {
-  const note = noteOf(values);
-  if (note) {
-    writes.notes.push({ leadId, authorId: actorId, body: note, isPinned: true });
+  const body = (values.notes ?? '').slice(0, LEAD_LIMITS.NOTE_MAX);
+  if (body) {
+    writes.notes.push({ leadId, authorId: actorId, createdBy: actorId, body, isPinned: true });
   }
-  writes.logs.push({
-    leadId,
-    actorId,
-    type: LeadLogType.event,
-    event: 'import_updated',
-    detail: IMPORT_LOG_DETAIL,
-  });
 };
 
 /** The vehicle of the row: the inventory vehicle it names, or its text as a name only. */
-const addVehicle = (
+export const addVehicle = (
   writes: LeadWrites,
   leadId: string,
   vehicle: LeadRowArgs['vehicle'],
@@ -61,12 +51,18 @@ const addVehicle = (
 export const addLead = (
   writes: LeadWrites,
   { person, customerId, values, vehicle }: LeadRowArgs,
-  { dealerId, storeId, actorId }: LeadImportScope,
+  { dealerId, storeId, actorId, sources, types }: LeadImportScope,
 ): void => {
   const { phoneKey, ...contact } = person;
   const leadCustomerId = customerId ?? randomUUID();
   if (!customerId) {
-    writes.customers.push({ id: leadCustomerId, dealerId, ...contact, phoneKey });
+    writes.customers.push({
+      id: leadCustomerId,
+      dealerId,
+      createdBy: actorId,
+      ...contact,
+      phoneKey,
+    });
   }
   const leadId = randomUUID();
   writes.leads.push({
@@ -75,14 +71,14 @@ export const addLead = (
     storeId,
     customerId: leadCustomerId,
     createdBy: actorId,
-    source: sourceOf(values.source),
-    purchaseType: typeOf(values.purchase_type),
+    updatedBy: actorId,
+    ownerId: actorId,
+    leadType: 'retail',
+    sourceId: sourceOf(values.source, sources),
+    purchaseType: typeOf(values.purchase_type, types),
   });
   addVehicle(writes, leadId, vehicle, values.vehicle ?? '');
-  const note = noteOf(values).slice(0, LEAD_LIMITS.NOTE_MAX);
-  if (note) {
-    writes.notes.push({ leadId, authorId: actorId, body: note, isPinned: true });
-  }
+  addNote(writes, leadId, values, actorId);
   writes.logs.push({
     leadId,
     actorId,

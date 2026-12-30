@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import type { LeadChanges } from './lead-change.util';
 import { MESSAGES } from '@common/constants';
 import { openTradeAppraisal } from '../appraisals/trade-appraisal.util';
-import { bdcOf } from '../leads/lead-create.util';
+import { teamOf } from '../leads/lead-people.util';
 import { invalid } from '../records/records.util';
 import { editNote, editTradeIn } from './lead-edit-rows.util';
 import { editVehicles } from './lead-edit-vehicles.util';
@@ -44,12 +44,10 @@ const labelsOf = (data: Prisma.LeadUncheckedUpdateManyInput): string[] => [
 ];
 
 const editPeople = (lead: LeadState, dto: UpdateLeadDto, changes: LeadChanges): void => {
-  const ownerId = dto.ownerId === undefined ? lead.ownerId : dto.ownerId;
-  const isBdcSent = dto.bdcIds !== undefined || dto.bdcAgentId !== undefined;
-  const bdc = bdcOf(isBdcSent ? dto : lead);
-  if (ownerId !== lead.ownerId || bdc.bdcIds.join() !== lead.bdcIds.join()) {
-    changes.update({ ownerId, ...bdc });
-    changes.assigned(ownerId, bdc.bdcAgentId);
+  const { ownerId = lead.ownerId, bdcIds = lead.bdcIds } = dto;
+  if (ownerId !== lead.ownerId || bdcIds.join() !== lead.bdcIds.join()) {
+    changes.update({ ownerId, bdcIds });
+    changes.assigned(teamOf({ ownerId, bdcIds }));
   }
 };
 
@@ -64,7 +62,7 @@ export const editLead = (
   assertPaymentGoal(lead, data);
   changes.update(data);
   if (data.hasTrade === 'yes') {
-    changes.also((tx, leadId, stamp) => openTradeAppraisal(tx, leadId, lead.source, stamp));
+    changes.also((tx, leadId, stamp) => openTradeAppraisal(tx, leadId, lead.sourceId, stamp));
   }
   const edited = [
     ...labelsOf(data),
@@ -73,9 +71,6 @@ export const editLead = (
   ];
   editPeople(lead, dto, changes);
   editNote(lead, dto.note, context, changes);
-  if (dto.journeyStage) {
-    changes.moveTo(dto.journeyStage);
-  }
   // Sold is Mark as Sold, applied after the work (see workLead)
   if (dto.statusCode && dto.statusCode !== 'sold') {
     changes.setStatus(dto.statusCode, dto.statusReason || null);

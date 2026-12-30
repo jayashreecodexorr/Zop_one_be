@@ -7,13 +7,8 @@ import { PrismaService } from '@database/prisma.service';
 import { TenantContext } from '@middleware/tenant-context';
 import { saveSchedule, toActivity } from './lead-save.util';
 import { memberSelect, type MemberRow } from '../leads/leads.types';
-import {
-  LEAD_STATE_SELECT,
-  leadDetailSelect,
-  type LeadChangeSet,
-  type LeadDetailRow,
-  type LeadState,
-} from './lead-page.types';
+import { leadDetailSelect, type LeadDetailRow } from './lead-detail.types';
+import { LEAD_STATE_SELECT, type LeadChangeSet, type LeadState } from './lead-page.types';
 
 /** Everything goes through this.db (dealer_id added); a change is one transaction. */
 @Injectable()

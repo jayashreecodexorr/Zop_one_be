@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { MILESTONE_SELECT } from '../leads/leads.types';
+import { MILESTONE_SELECT } from '../journey/journey.constants';
 
 export const SUMMARY_SELECT = {
   createdAt: true,
@@ -7,6 +7,7 @@ export const SUMMARY_SELECT = {
   isFlagged: true,
   conversationState: true,
   lastContactAt: true,
+  lastActivityAt: true,
   ...MILESTONE_SELECT,
   vehicles: {
     select: { id: true, name: true, isPrimary: true },
@@ -23,6 +24,3 @@ export const SUMMARY_SELECT = {
 } satisfies Prisma.LeadSelect;
 
 export type SummaryRow = Prisma.LeadGetPayload<{ select: typeof SUMMARY_SELECT }>;
-
-/** A reply or a connected call engages; anything sent without one is an attempt. */
-export type Engagement = 'no_contact' | 'attempted' | 'engaged';

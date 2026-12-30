@@ -1,16 +1,17 @@
 import { ERROR_CODE, MESSAGES } from '@common/constants';
 import { AppException } from '@common/utils/app.exception';
-import { NEW_STATUSES } from '../leads/leads.constants';
+import { NEW_STATUS } from '../leads/leads.constants';
 import type { LeadChanges } from './lead-change.util';
 import { CLOSED_STATUSES, CONTACT_CHANNELS, WORK_FIELDS } from './lead-page.constants';
-import type { LeadState, NextActionDto, UpdateLeadDto, VehicleChoice } from './lead-page.types';
+import type { LeadState, NextActionDto, UpdateLeadDto, WorkContext } from './lead-page.types';
 import { setItems } from './lead-items.util';
 import { bookAppointment, setAppointment } from './lead-appointment.util';
+import { setStep } from './lead-journey.util';
 import { sell, visit } from './lead-visit.util';
 
 const CLOSED = new Set<string>(CLOSED_STATUSES);
 
-/** A lost or junk lead takes work only when the same body reopens it, and is not sold before. */
+/** A closed lead takes work only when the same body reopens it, and is not sold before. */
 export const assertOpen = (lead: LeadState, dto: UpdateLeadDto): void => {
   const isSellingClosed = dto.statusCode === 'sold' && CLOSED.has(lead.statusCode);
   const status = dto.statusCode ?? lead.statusCode;
@@ -19,10 +20,6 @@ export const assertOpen = (lead: LeadState, dto: UpdateLeadDto): void => {
     (CLOSED.has(status) && WORK_FIELDS.some((key) => dto[key] !== undefined))
   ) {
     throw new AppException(ERROR_CODE.INVALID_STATE, MESSAGES.DETAIL.LEAD_CLOSED);
-  }
-  // Appt. Set is reached by booking: it needs an appointment, booked or in the same body
-  if (dto.journeyStage === 'appointment' && !lead.appointmentAt && !dto.appointment) {
-    throw new AppException(ERROR_CODE.INVALID_STATE, MESSAGES.DETAIL.NO_APPOINTMENT);
   }
 };
 
@@ -38,7 +35,7 @@ const saveNextAction = (
   }
   if (done && done !== 'task') {
     changes.update({ lastActivityAt: new Date(), lastActivityChannel: CONTACT_CHANNELS[done] });
-    if (NEW_STATUSES.includes(changes.currentStatus)) {
+    if (changes.currentStatus === NEW_STATUS) {
       changes.setStatus('working');
     }
     changes.advance('contacted');
@@ -59,7 +56,7 @@ export const workLead = (
   lead: LeadState,
   dto: UpdateLeadDto,
   changes: LeadChanges,
-  vehicles: VehicleChoice[],
+  { documents, vehicles }: WorkContext,
 ): string[] => {
   saveNextAction(lead, dto, changes);
   if (dto.appointment) {
@@ -71,7 +68,10 @@ export const workLead = (
   if (dto.showroom) {
     visit(lead, dto.showroom, changes);
   }
-  const asked = dto.requestedItems ? setItems(lead, dto.requestedItems, changes) : [];
+  if (dto.journeyStep) {
+    setStep(lead, dto.journeyStep, changes);
+  }
+  const asked = dto.requestedItems ? setItems(lead, dto.requestedItems, documents, changes) : [];
   if (dto.statusCode === 'sold') {
     sell(lead, vehicles.find(({ isPrimary }) => isPrimary)?.inventoryVehicleId ?? null, changes);
   }

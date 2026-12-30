@@ -1,17 +1,20 @@
 import { LIMITS } from '@common/constants';
 import { fullName } from '../customers/customers.util';
-import { JUNK_STATUSES } from '../leads/leads.constants';
 import { appointmentOf, nextActionOf, toUserSummary } from '../leads/leads.util';
-import { BOARD_STAGES, CARD_RANK, COLUMN_OF } from './opportunities.constants';
+import type { StepRow } from '../journey/journey.types';
+import { isManualStep } from '../journey/journey.util';
+import { CARD_RANK, SHARED_COLUMN } from './opportunities.constants';
 import type {
   CardRow,
   LostOpportunity,
   LostRow,
-  OpenStage,
   OpportunityCard,
   StageCount,
   StageGroup,
 } from './opportunities.types';
+
+const columnOf = (step: string): string =>
+  step === SHARED_COLUMN.STEP ? SHARED_COLUMN.WITH : step;
 
 export const toCard = (
   { customer, owner, vehicles, ...lead }: CardRow,
@@ -21,8 +24,8 @@ export const toCard = (
   name: fullName(customer),
   vehicle: vehicles[0]?.name ?? '',
   moreVehicles: Math.max(vehicles.length - 1, 0),
-  source: lead.source,
-  stage: COLUMN_OF[lead.journeyStage as OpenStage],
+  sourceId: lead.sourceId,
+  stage: columnOf(lead.journeyStage),
   owner: owner ? toUserSummary(owner) : null,
   daysInStage: Math.floor((now.getTime() - lead.stageChangedAt.getTime()) / LIMITS.DAY_MS),
   isHot: lead.isFlagged,
@@ -52,21 +55,27 @@ export const sortCards = (cards: OpportunityCard[]): OpportunityCard[] =>
       a.leadId.localeCompare(b.leadId),
   );
 
-export const toStageCounts = (groups: StageGroup[]): StageCount[] =>
-  BOARD_STAGES.map((stage) => ({
-    stage,
-    count: groups
-      .filter(({ journeyStage }) => journeyStage !== 'sold' && COLUMN_OF[journeyStage] === stage)
-      .reduce((sum, group) => sum + group._count._all, 0),
-  }));
-
-const JUNK: readonly string[] = JUNK_STATUSES;
+/** The steps of the dealership as columns, in order, each with the names of the steps it shows. */
+export const toStageCounts = (steps: readonly StepRow[], groups: StageGroup[]): StageCount[] =>
+  steps
+    .filter(({ code }) => code !== 'sold' && columnOf(code) === code)
+    .map(({ code }) => ({
+      stage: code,
+      label: steps
+        .filter((step) => columnOf(step.code) === code)
+        .map(({ label }) => label)
+        .join(' / '),
+      isManual: isManualStep(code),
+      count: groups
+        .filter(({ journeyStage }) => columnOf(journeyStage) === code)
+        .reduce((sum, group) => sum + group._count._all, 0),
+    }));
 
 export const toLost = ({ customer, owner, vehicles, ...lead }: LostRow): LostOpportunity => ({
   leadId: lead.id,
   name: fullName(customer),
   vehicle: vehicles[0]?.name ?? '',
-  statusCode: JUNK.includes(lead.statusCode) ? 'junk' : 'lost',
+  statusCode: lead.statusCode,
   reason: lead.statusReason,
   lostAt: lead.closedAt ?? lead.updatedAt,
   owner: owner ? toUserSummary(owner) : null,

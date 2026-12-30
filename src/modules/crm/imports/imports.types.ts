@@ -1,4 +1,6 @@
 import type { Prisma } from '@prisma/client';
+import type { OptionRow } from '../lead-options/lead-options.types';
+import type { VehicleInput } from '@modules/partner/partner.types';
 import { Schema } from 'mongoose';
 import type { z } from 'zod';
 import type { importMappingSchema, importTypeSchema } from './dto/import.dto';
@@ -125,7 +127,21 @@ export const KNOWN_CUSTOMER_SELECT = {
   email: true,
 } satisfies Prisma.CustomerSelect;
 
+/** An open lead a row changes, with the vehicles that are on it. */
+export interface OpenLead {
+  id: string;
+  vehicles: { id: string; inventoryVehicleId: string | null; name: string }[];
+}
+
+export interface LeadUpdate {
+  id: string;
+  data: Prisma.LeadUncheckedUpdateManyInput;
+  /** The vehicle on the lead that becomes the main one; null when the row adds it. */
+  primaryVehicle?: string | null;
+}
+
 export interface LeadWrites {
+  leadUpdates: LeadUpdate[];
   customers: Prisma.CustomerCreateManyInput[];
   customerUpdates: CustomerUpdate[];
   leads: Prisma.LeadCreateManyInput[];
@@ -160,7 +176,7 @@ export type VehicleRef = Prisma.VehicleGetPayload<{ select: typeof VEHICLE_REF_S
 /** How a person row relates to the dealership and to the rows above it. */
 export type PersonMatch =
   | { kind: 'error'; message: string }
-  | { kind: 'repeat'; person: PersonInput; firstRow: number }
+  | { kind: 'repeat'; person: PersonInput; usedRow: number }
   | { kind: 'known'; person: PersonInput; customer: KnownCustomer }
   | { kind: 'new'; person: PersonInput };
 
@@ -177,9 +193,23 @@ export interface LeadRowArgs {
   vehicle: VehicleRef | undefined;
 }
 
+export type LeadRowVehicle = Pick<LeadRowArgs, 'values' | 'vehicle'>;
+
+/** What tells which vehicle a row is. */
+export type VehicleKeys = Pick<VehicleInput, 'stockNumber' | 'vin'>;
+
+/** The inventory vehicle of a row, and its new stock number when the file has another one. */
+export interface VehicleMatch {
+  existing?: VehicleRef | undefined;
+  stockNumber?: string | undefined;
+}
+
 /** The same for every row of one import. */
 export interface LeadImportScope {
   dealerId: string;
   storeId: string;
   actorId: string;
+  /** The lead sources and purchase types of the dealership. */
+  sources: OptionRow[];
+  types: OptionRow[];
 }

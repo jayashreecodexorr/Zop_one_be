@@ -1,4 +1,4 @@
-import type { JourneyStage, LeadSource, LeadStatus, Prisma } from '@prisma/client';
+import type { LeadStatus, Prisma } from '@prisma/client';
 import type { PaginatedList } from '@common/types/pagination.types';
 import { memberSelect, type UserSummary } from '../leads/leads.types';
 import type { CUSTOMER_FILTERS, CUSTOMER_SORTS } from './customers.constants';
@@ -76,7 +76,7 @@ export const customerLeadSelect = (dealerId: string) =>
     id: true,
     statusCode: true,
     journeyStage: true,
-    source: true,
+    sourceId: true,
     createdAt: true,
     owner: { select: memberSelect(dealerId) },
     vehicles: { where: { isPrimary: true }, select: { name: true }, take: 1 },
@@ -89,8 +89,8 @@ export type CustomerLeadRow = Prisma.LeadGetPayload<{
 export interface CustomerLead {
   id: string;
   statusCode: LeadStatus;
-  journeyStage: JourneyStage;
-  source: LeadSource;
+  journeyStage: string;
+  sourceId: string;
   /** The primary vehicle; null when none was named. */
   vehicle: string | null;
   owner: UserSummary | null;
@@ -99,6 +99,9 @@ export interface CustomerLead {
 
 /** Response of GET /customers/:id. */
 export type CustomerDetail = CustomerItem & { leads: CustomerLead[] };
+
+/** What a preference line of the history is made from. */
+export type OptOuts = Pick<CustomerRow, 'emailOptOut' | 'smsOptOut'>;
 
 export type PreferenceKey = 'channel' | 'preference' | 'effectiveAt' | 'evidenceRef';
 

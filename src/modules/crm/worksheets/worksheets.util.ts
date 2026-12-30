@@ -41,6 +41,7 @@ export const toVersion = (
     worksheetNumber: row.worksheet.worksheetNumber,
     vehicleInterestId: row.worksheet.vehicleInterestId,
     dealId: row.worksheet.dealId,
+    latestVersionId: row.worksheet.latestVersionId,
     depositReceived: input.depositReceived,
     lines: row.lines.map((line) => omitKeys(line, 'dealerId', 'worksheetVersionId', 'position')),
     options: row.options.map((option) => ({

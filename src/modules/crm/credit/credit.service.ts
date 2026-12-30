@@ -178,7 +178,7 @@ export class CreditService {
     if (dto.customerId && !(await this.creditRepository.hasCustomer(dto.customerId))) {
       throw invalid(MESSAGES.DETAIL.CUSTOMER_MISSING);
     }
-    await this.recordsService.assertFile(dto.consentEvidenceId, fileOwners);
+    await this.recordsService.assertFile(dto.consentEvidence, fileOwners);
   }
 
   private async present(row: ApplicationRow) {

@@ -1,14 +1,15 @@
 import type { TenantTx } from '@common/types/repository.types';
 import type { BookedTime } from '../lead-page/lead-page.types';
 import type { Stamp } from '../records/records.types';
+import { endDrives } from './end-drives.util';
+import type { AppointmentRef } from './schedule.types';
 import { nextAppointmentOf } from './schedule-sync.util';
-import { typeOfPurpose } from './schedule.util';
 
 /** Books the first appointment of a lead, or moves the booked one, from the lead page. */
 export const saveNextAppointment = async (
   tx: TenantTx,
   leadId: string,
-  { startsAt, purpose }: BookedTime,
+  { startsAt, endsAt, purpose, appointmentType, hostId }: BookedTime,
   stamp: Stamp,
 ): Promise<void> => {
   const current = await nextAppointmentOf(tx, leadId);
@@ -17,8 +18,13 @@ export const saveNextAppointment = async (
       where: { id: current.id },
       data: {
         startsAt,
+        endsAt,
         purpose,
-        endsAt: null,
+        hostId,
+        // Another type makes it an appointment of its own
+        ...(appointmentType === current.appointmentType
+          ? {}
+          : { appointmentType, isFromTestDrive: false }),
         status: 'booked',
         updatedBy: stamp.updatedBy,
         rowVersion: { increment: 1 },
@@ -31,10 +37,9 @@ export const saveNextAppointment = async (
     return;
   }
   const lead = await tx.lead.findFirst({ where: { id: leadId } });
-  const hostId = lead?.ownerId ?? stamp.createdBy;
-  const appointmentType = typeOfPurpose(purpose);
+  const booked = { startsAt, endsAt, purpose, appointmentType };
   await tx.appointment.create({
-    data: { ...stamp, leadId, startsAt, purpose, hostId, appointmentType },
+    data: { ...stamp, ...booked, leadId, hostId: hostId ?? lead?.ownerId ?? stamp.createdBy },
   });
 };
 
@@ -43,7 +48,7 @@ export const setNextAppointment = async (
   tx: TenantTx,
   leadId: string,
   status: string,
-  { updatedBy }: Stamp,
+  stamp: Stamp,
 ): Promise<void> => {
   const current = await nextAppointmentOf(tx, leadId);
   if (!current) {
@@ -54,23 +59,21 @@ export const setNextAppointment = async (
     data: {
       status,
       ...(status === 'checked_in' ? { checkedInAt: new Date() } : {}),
-      updatedBy,
+      updatedBy: stamp.updatedBy,
       rowVersion: { increment: 1 },
     },
   });
-  await endDrive(tx, current.id, status);
+  await endDrive(tx, current, status, stamp);
 };
 
 /** The booked drive of an appointment ends with it when the customer does not come. */
 export const endDrive = async (
   tx: TenantTx,
-  appointmentId: string,
+  { id: appointmentId, leadId }: AppointmentRef,
   status: string,
+  stamp: Stamp,
 ): Promise<void> => {
   if (status === 'no_show' || status === 'cancelled') {
-    await tx.testDrive.updateMany({
-      where: { appointmentId, status: 'booked' },
-      data: { status, rowVersion: { increment: 1 } },
-    });
+    await endDrives(tx, { leadId, appointmentId }, status, stamp);
   }
 };

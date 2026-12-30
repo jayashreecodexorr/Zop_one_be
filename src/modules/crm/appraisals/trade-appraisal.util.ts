@@ -5,12 +5,12 @@ import type { Stamp } from '../records/records.types';
 export const openTradeAppraisal = async (
   tx: TenantTx,
   leadId: string,
-  source: string,
+  sourceId: string,
   stamp: Stamp,
 ): Promise<void> => {
   if (!(await tx.appraisal.count({ where: { leadId, typeCode: 'trade' } }))) {
     await tx.appraisal.create({
-      data: { ...stamp, leadId, source, typeCode: 'trade', statusCode: 'new_request' },
+      data: { ...stamp, leadId, sourceId, typeCode: 'trade', statusCode: 'new_request' },
     });
   }
 };

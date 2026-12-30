@@ -28,7 +28,6 @@ export const newVehicleData = (
   trim: vehicle.trim ?? '',
   exteriorColour: vehicle.exteriorColour ?? '',
   condition: vehicle.condition ?? VehicleCondition.used,
-  odometerKm: vehicle.odometerKm ?? 0,
   advertisedPrice: vehicle.advertisedPrice ?? 0,
   availability: vehicle.availability ?? VehicleStatus.in_stock,
   imageUrl: vehicle.photos?.[0] ?? '',

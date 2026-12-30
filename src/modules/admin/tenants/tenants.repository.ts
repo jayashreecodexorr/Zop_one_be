@@ -4,6 +4,8 @@ import type { PageArgs } from '@common/types/pagination.types';
 import { toPageQuery } from '@common/utils/pagination.util';
 import { cleanName, toNameKey } from '@common/utils/text.util';
 import { PrismaService } from '@database/prisma.service';
+import { defaultSteps } from '@modules/crm/journey/journey.util';
+import { defaultOptions } from '@modules/crm/lead-options/lead-options.util';
 import { locationData } from '@modules/admin/locations/locations.util';
 import { replaceInvites } from '@modules/invitations/invitations.util';
 import type { NewInvite } from '@modules/invitations/invitations.types';
@@ -109,6 +111,8 @@ export class TenantsRepository {
       data: {
         ...tenantColumns(dto),
         locations: { create: locationData(dto.location) },
+        leadOptions: { create: defaultOptions() },
+        journeySteps: { create: defaultSteps() },
         memberships: {
           create: {
             status: MembershipStatus.INVITED,
@@ -135,6 +139,8 @@ export class TenantsRepository {
           ...tenantColumns(dto),
           status: TenantStatus.ACTIVE,
           locations: { create: locationData(dto.location) },
+          leadOptions: { create: defaultOptions() },
+          journeySteps: { create: defaultSteps() },
           memberships: {
             create: {
               status: MembershipStatus.ACTIVE,

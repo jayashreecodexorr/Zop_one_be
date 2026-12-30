@@ -45,6 +45,8 @@ export const PAYMENTS_PER_YEAR: Readonly<Record<(typeof FREQUENCIES)[number], nu
   semi_monthly: 24,
   monthly: 12,
 };
+/** How payments are worked out: equal payments, rounded to the cent, the last one takes the rest. */
+export const CALCULATION_PROFILES = ['standard'] as const;
 export const MONTHS_PER_YEAR = 12;
 export const PERCENT = 100;
 

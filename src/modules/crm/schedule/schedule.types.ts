@@ -39,6 +39,24 @@ export const APPOINTMENT_INCLUDE = {
 } satisfies Prisma.AppointmentInclude;
 export type AppointmentRow = Prisma.AppointmentGetPayload<{ include: typeof APPOINTMENT_INCLUDE }>;
 
+export type AppointmentRef = Pick<AppointmentRow, 'id' | 'leadId'>;
+
+/** How an appointment or a drive that did not happen ends. */
+export type AppointmentEnd = 'cancelled' | 'no_show';
+export type DriveEnd = AppointmentEnd | 'completed';
+
+/** A drive to put on an appointment; it has no id and no appointment while it is new. */
+export interface DriveBooking {
+  id?: string;
+  leadId: string;
+  appointmentId: string | null;
+  at: Date;
+}
+export type LeadDrives = Prisma.TestDriveWhereInput & { leadId: string };
+export type EndedDrive = Prisma.TestDriveGetPayload<{
+  include: { interest: { select: { name: true } } };
+}>;
+
 export type DueGroup = (typeof DUE_GROUPS)[number];
 export type TaskGroup = DueGroup | 'done';
 

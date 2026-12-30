@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { RolesModule } from '@modules/roles/roles.module';
+import { LeadOptionsModule } from '../lead-options/lead-options.module';
 import { ScopeModule } from '../scope/scope.module';
 import { CustomerImportService } from './customer-import.service';
 import { ImportFileRepository } from './import-file.repository';
@@ -15,6 +16,7 @@ import { VehicleImportService } from './vehicle-import.service';
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: IMPORT_FILE_MODEL, schema: importFileSchema }]),
+    LeadOptionsModule,
     RolesModule,
     ScopeModule,
   ],

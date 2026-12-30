@@ -59,7 +59,7 @@ export const lookupOf = (outcomes: PersonOrError[]) => {
   };
 };
 
-/** Same phone (last 10 digits) or email: a known customer, or a row above (the first row wins). */
+/** Same phone (last 10 digits) or email: a known customer, or a row below (the last row wins). */
 export const matchPeople = (
   outcomes: PersonOrError[],
   records: ImportRecord[],
@@ -70,20 +70,24 @@ export const matchPeople = (
   known.forEach((customer) =>
     keysOf(customer).forEach((key) => byKey.has(key) || byKey.set(key, customer)),
   );
-  const firstRows = new Map<string, number>();
-  return outcomes.map((outcome, index): PersonMatch => {
-    if ('error' in outcome) {
-      return { kind: 'error', message: outcome.error };
-    }
-    const { person } = outcome;
-    const keys = keysOf(person);
-    const firstRow = keys.map((key) => firstRows.get(key)).find((row) => row !== undefined);
-    const row = records[index]?.row ?? 0;
-    keys.forEach((key) => firstRows.has(key) || firstRows.set(key, row));
-    if (firstRow !== undefined) {
-      return { kind: 'repeat', person, firstRow };
-    }
-    const customer = keys.map((key) => byKey.get(key)).find(Boolean);
-    return customer ? { kind: 'known', person, customer } : { kind: 'new', person };
-  });
+  const usedRows = new Map<string, number>();
+  // From the last row up, so the newest data of a person is the one that is saved
+  return outcomes
+    .map((outcome, index) => ({ outcome, row: records[index]?.row ?? 0 }))
+    .reverse()
+    .map(({ outcome, row }): PersonMatch => {
+      if ('error' in outcome) {
+        return { kind: 'error', message: outcome.error };
+      }
+      const { person } = outcome;
+      const keys = keysOf(person);
+      const usedRow = keys.map((key) => usedRows.get(key)).find((used) => used !== undefined);
+      keys.forEach((key) => usedRows.has(key) || usedRows.set(key, usedRow ?? row));
+      if (usedRow !== undefined) {
+        return { kind: 'repeat', person, usedRow };
+      }
+      const customer = keys.map((key) => byKey.get(key)).find(Boolean);
+      return customer ? { kind: 'known', person, customer } : { kind: 'new', person };
+    })
+    .reverse();
 };

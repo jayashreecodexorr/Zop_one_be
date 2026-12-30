@@ -21,7 +21,7 @@ export const LEAD_REF_SELECT = {
   storeId: true,
   customerId: true,
   ownerId: true,
-  source: true,
+  sourceId: true,
   purchaseType: true,
   journeyStage: true,
   customer: {

@@ -5,6 +5,8 @@ import { AppException } from '@common/utils/app.exception';
 import { toPaginatedList } from '@common/utils/pagination.util';
 import { TenantContext } from '@middleware/tenant-context';
 import { InventoryService } from '../inventory/inventory.service';
+import { JourneyService } from '../journey/journey.service';
+import { LeadOptionsService } from '../lead-options/lead-options.service';
 import { LocationScopeService } from '../scope/location-scope.service';
 import { LeadsRepository } from './leads.repository';
 import type {
@@ -25,14 +27,21 @@ export class LeadsService {
   constructor(
     private readonly leadsRepository: LeadsRepository,
     private readonly inventoryService: InventoryService,
+    private readonly leadOptions: LeadOptionsService,
+    private readonly journeyService: JourneyService,
     private readonly locationScope: LocationScopeService,
     private readonly context: TenantContext,
   ) {}
 
   async create(dto: CreateLeadDto): Promise<CreatedLead> {
     const storeId = await this.leadLocation(dto.storeId);
-    const { ownerId, bdcAgentId, financeAdvisorId = null, bdcIds = [] } = dto;
-    for (const userId of [ownerId, bdcAgentId, financeAdvisorId, ...bdcIds]) {
+    await this.leadOptions.assertChoices({
+      lead_source: dto.sourceId,
+      lead_subsource: dto.subsourceId,
+      campaign: dto.campaignId,
+      purchase_type: dto.purchaseType,
+    });
+    for (const userId of [dto.financeAdvisorId ?? null, dto.ownerId, ...dto.bdcIds]) {
       await this.assertMember(userId);
     }
     if (dto.customerId && !(await this.leadsRepository.customerExists(dto.customerId))) {
@@ -41,8 +50,9 @@ export class LeadsService {
     const vehicles = await this.nameVehicles(dto.vehicles);
     const actorId = this.context.user.userId;
     const saved = await this.leadsRepository.create({ dto, storeId, vehicles, actorId });
+    const steps = await this.journeyService.steps();
     return {
-      ...toLeadListItem(saved.row, new Date()),
+      ...toLeadListItem(saved.row, new Date(), steps),
       isExistingCustomer: saved.isExistingCustomer,
     };
   }
@@ -57,8 +67,11 @@ export class LeadsService {
     const locationIds = await this.locationScope.resolve(storeId);
     const now = new Date();
     const scope = { sort, locationIds, userId: this.context.user.userId, now };
-    const [rows, total] = await this.leadsRepository.list(filters, scope, { page, limit });
-    const items = rows.map((row) => toLeadListItem(row, now));
+    const [[rows, total], steps] = await Promise.all([
+      this.leadsRepository.list(filters, scope, { page, limit }),
+      this.journeyService.steps(),
+    ]);
+    const items = rows.map((row) => toLeadListItem(row, now, steps));
     return toPaginatedList(items, total, { page, limit });
   }
 

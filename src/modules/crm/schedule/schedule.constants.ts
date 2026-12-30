@@ -63,6 +63,15 @@ export const APPOINTMENT_STATUSES = [
 /** The customer is still expected, or is here. */
 export const UNRESOLVED: readonly string[] = ['booked', 'confirmed', 'checked_in'];
 
+/** A drive that is still to come, or is happening. */
+export const LIVE_DRIVES: readonly string[] = ['booked', 'in_progress'];
+/** The appointment booked with a test drive. */
+export const DRIVE_APPOINTMENT = {
+  appointmentType: 'test_drive',
+  purpose: 'Test Drive',
+  isFromTestDrive: true,
+} as const;
+
 /** Words in the purpose of an appointment booked on the lead page, and the type they mean. */
 export const PURPOSE_WORDS = [
   ['test_drive', 'drive'],

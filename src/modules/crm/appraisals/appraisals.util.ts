@@ -67,7 +67,8 @@ export const toAppraisal = (row: AppraisalRow, { files, notes, nameOf }: Apprais
   const photoIds = new Set(row.photos.map(({ attachmentId }) => attachmentId));
   const owners = new Set([row.id, ...row.liens.map(({ id }) => id)]);
   return {
-    ...omitKeys(row, 'dealerId', 'createdBy', 'updatedBy', 'carfaxDocumentId'),
+    ...omitKeys(row, 'dealerId', 'createdBy', 'updatedBy', 'carfaxDocumentId', 'lead'),
+    customerId: row.lead.customerId,
     ...moneyOf(row),
     appraisalDate: toDay(row.appraisalDate),
     appraiserName: row.appraiserId && nameOf(row.appraiserId),
@@ -91,7 +92,7 @@ export const toAppraisal = (row: AppraisalRow, { files, notes, nameOf }: Apprais
       offeredAt: offer.createdAt,
     })),
     inspectionUrl: urlOf(row.inspectionReportId),
-    carfaxUrl: row.carfaxUrl ?? urlOf(row.carfaxDocumentId),
+    carfaxReport: row.carfaxReport ?? urlOf(row.carfaxDocumentId),
     documents: files.filter(({ id, recordId }) => owners.has(recordId) && !photoIds.has(id)),
     notes: notes.get(row.id) ?? [],
   };

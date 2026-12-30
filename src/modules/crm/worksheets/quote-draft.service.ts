@@ -4,6 +4,7 @@ import { today } from '@common/utils/day.util';
 import { omitKeys } from '@common/utils/object.util';
 import { AppraisalsService } from '../appraisals/appraisals.service';
 import { moneyOf } from '../appraisals/appraisals.util';
+import { LeadOptionsService } from '../lead-options/lead-options.service';
 import { invalid } from '../records/records.util';
 import { paymentSchedule, quoteTotals } from './quote-math.util';
 import { valuesOf } from './version-values.util';
@@ -27,6 +28,7 @@ export class QuoteDraftService {
     private readonly worksheetsRepository: WorksheetsRepository,
     private readonly taxProfilesRepository: TaxProfilesRepository,
     private readonly appraisalsService: AppraisalsService,
+    private readonly leadOptions: LeadOptionsService,
   ) {}
 
   /** Version 1: the advertised price and the purchase type the customer prefers. */
@@ -58,6 +60,9 @@ export class QuoteDraftService {
     const selectedOption = options.length ? (values.selectedOption ?? null) : null;
     this.assertChoices(expiresOn, options, selectedOption);
     await this.assertLenders(options);
+    await this.leadOptions.assertChoices({
+      product: lines.flatMap(({ productId }) => productId ?? []),
+    });
     const columns = {
       purchaseType,
       creditApplicationId: await this.worksheetsRepository.creditIdOf(leadId),

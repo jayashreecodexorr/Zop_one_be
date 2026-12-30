@@ -1,25 +1,11 @@
-import type {
-  ActivityChannel,
-  JourneyStage,
-  LeadEvent,
-  LeadStatus,
-  NextActionType,
-  Prisma,
-  RequestedItemKey,
-} from '@prisma/client';
+import type { ActivityChannel, NextActionType, Prisma } from '@prisma/client';
 import type { z } from 'zod';
-import type { VehicleListItem } from '../inventory/inventory.types';
+import { JOURNEY_SELECT } from '../journey/journey.constants';
+import type { OptionLabels } from '../lead-options/lead-options.types';
 import type { TenantTx } from '@common/types/repository.types';
 import type { Stamp } from '../records/records.types';
-import {
-  LEAD_FIELDS_SELECT,
-  MILESTONE_SELECT,
-  leadListSelect,
-  memberSelect,
-  type LeadListItem,
-  type NamedVehicle,
-  type UserSummary,
-} from '../leads/leads.types';
+import { LEAD_FIELDS_SELECT, type NamedVehicle } from '../leads/leads.types';
+import type { LeadDetail } from './lead-detail.types';
 import type { updateLeadSchema } from './dto/lead-update.dto';
 import type { ITEM_STATUSES } from './lead-page.constants';
 
@@ -27,13 +13,13 @@ export type UpdateLeadDto = z.infer<typeof updateLeadSchema>;
 export type NextActionDto = Pick<UpdateLeadDto, 'nextAction' | 'nextActionDone'>;
 export type AppointmentDto = NonNullable<UpdateLeadDto['appointment']>;
 export type AppointmentStatus = NonNullable<UpdateLeadDto['appointmentStatus']>;
+export type StepDto = NonNullable<UpdateLeadDto['journeyStep']>;
 export type ShowroomDto = NonNullable<UpdateLeadDto['showroom']>;
 export type RequestedItemsDto = NonNullable<UpdateLeadDto['requestedItems']>;
 export type ItemStatus = (typeof ITEM_STATUSES)[number];
 
 /** The budget and timeframe columns (the profile of the lead page). */
 export const PROFILE_SELECT = {
-  customerKind: true,
   budgetMin: true,
   budgetMax: true,
   paymentGoal: true,
@@ -46,9 +32,7 @@ export const LEAD_STATE_SELECT = {
   id: true,
   storeId: true,
   statusCode: true,
-  journeyStage: true,
   ownerId: true,
-  bdcAgentId: true,
   nextActionType: true,
   nextActionTitle: true,
   isNextActionForAppointment: true,
@@ -58,12 +42,12 @@ export const LEAD_STATE_SELECT = {
   isFlagged: true,
   lastActivityAt: true,
   updatedAt: true,
-  source: true,
-  campaign: true,
+  sourceId: true,
+  campaignId: true,
   purchaseType: true,
   ...PROFILE_SELECT,
   ...LEAD_FIELDS_SELECT,
-  ...MILESTONE_SELECT,
+  ...JOURNEY_SELECT,
   customer: { select: { firstName: true, lastName: true, email: true } },
   tenant: { select: { name: true } },
   tradeIn: { select: { vehicle: true, tradeValue: true, payoffAmount: true, isAgreed: true } },
@@ -78,147 +62,6 @@ export const LEAD_STATE_SELECT = {
 } satisfies Prisma.LeadSelect;
 
 export type LeadState = Prisma.LeadGetPayload<{ select: typeof LEAD_STATE_SELECT }>;
-
-/** A log entry with the name of the person who did it. */
-const LOG_SELECT = {
-  id: true,
-  type: true,
-  fromStatus: true,
-  status: true,
-  stage: true,
-  event: true,
-  detail: true,
-  assigneeIds: true,
-  createdAt: true,
-  actor: { select: { name: true } },
-} satisfies Prisma.LeadLogSelect;
-
-const DETAIL_COUNTS = {
-  notes: { where: { recordType: 'lead' } },
-  inquiries: true,
-  tasks: { where: { status: { in: ['open', 'in_progress'] } } },
-} satisfies Prisma.LeadCountOutputTypeSelect;
-
-const DETAIL_VEHICLES = {
-  select: {
-    id: true,
-    name: true,
-    isPrimary: true,
-    inventoryVehicleId: true,
-    status: true,
-    _count: { select: { worksheets: true } },
-  },
-  orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }],
-} satisfies Prisma.Lead$vehiclesArgs;
-
-export const leadDetailSelect = (dealerId: string) =>
-  ({
-    ...leadListSelect(dealerId),
-    customerId: true,
-    tenant: { select: { name: true } },
-    bdcAgent: { select: memberSelect(dealerId) },
-    vehicles: DETAIL_VEHICLES,
-    ...PROFILE_SELECT,
-    ...LEAD_FIELDS_SELECT,
-    ...MILESTONE_SELECT,
-    socialLeadId: true,
-    originalMessage: true,
-    createdAt: true,
-    credit: { select: { id: true, status: true } },
-    isFlagged: true,
-    isInShowroom: true,
-    lastContactAt: true,
-    extraDetails: true,
-    tradeIn: { select: { vehicle: true, tradeValue: true, payoffAmount: true, isAgreed: true } },
-    requestedItems: { select: { documentType: true, status: true } },
-    notes: {
-      where: { isPinned: true, recordType: 'lead' },
-      select: { body: true, createdAt: true, author: { select: { name: true } } },
-      orderBy: { createdAt: 'desc' },
-      take: 1,
-    },
-    logs: { select: LOG_SELECT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-    _count: { select: DETAIL_COUNTS },
-  }) satisfies Prisma.LeadSelect;
-
-export type LeadDetailRow = Prisma.LeadGetPayload<{ select: ReturnType<typeof leadDetailSelect> }>;
-
-export type LogRow = LeadDetailRow['logs'][number];
-
-export type Engagement = 'engaged' | 'cooling' | 'cold' | 'no_response';
-
-export interface LogEntry {
-  id: string;
-  type: LogRow['type'];
-  author: string;
-  at: Date;
-  from?: LeadStatus | null;
-  status?: LeadStatus;
-  stage?: JourneyStage;
-  event?: LeadEvent;
-  detail?: string | null;
-  assignees?: UserSummary[];
-}
-
-export interface LeadVehicleItem {
-  vehicleInterestId: string;
-  status: string;
-  name: string;
-  isPrimary: boolean;
-  /** Null when the vehicle is no longer in the inventory. */
-  inventory: VehicleListItem | null;
-  quotesCount: number;
-}
-
-export interface RequestedItem {
-  documentType: RequestedItemKey;
-  status: ItemStatus;
-}
-
-/** Response of GET /leads/:id and of every change on the lead page. */
-export interface LeadDetail extends Omit<LeadListItem, 'vehicles'> {
-  conversationId: string;
-  dealership: string;
-  customerId: string;
-  bdcAgent: UserSummary | null;
-  vehicles: LeadVehicleItem[];
-  pinnedNote: { body: string; author: string; at: Date } | null;
-  extraDetails: Prisma.JsonValue;
-  fields: Omit<Pick<LeadDetailRow, keyof typeof LEAD_FIELDS_SELECT>, 'storeVisitDate'> & {
-    /** YYYY-MM-DD */
-    storeVisitDate: string | null;
-    socialLeadId: string | null;
-    originalMessage: string | null;
-  };
-  milestones: Pick<LeadDetailRow, keyof typeof MILESTONE_SELECT | 'createdAt'>;
-  inquiriesCount: number;
-  tasksCount: number;
-  notesCount: number;
-  deliveryStage: null;
-  isInShowroom: boolean;
-  log: LogEntry[];
-  engagement: Engagement;
-  lastContactAt: Date | null;
-  isFlagged: boolean;
-  profile: Pick<
-    LeadDetailRow,
-    | 'customerKind'
-    | 'budgetMin'
-    | 'budgetMax'
-    | 'paymentGoal'
-    | 'maxDownPayment'
-    | 'purchaseTimeframe'
-  >;
-  credit: LeadDetailRow['credit'];
-  tradeIn: LeadDetailRow['tradeIn'];
-  requestedItems: RequestedItem[];
-}
-
-/** People and vehicles a detail names by id, read once for the whole lead. */
-export interface DetailLookups {
-  people: Map<string, UserSummary>;
-  vehicles: Map<string, VehicleListItem>;
-}
 
 /** A log entry to write; leadId and actorId are added when saved. */
 export type LogDraft = Omit<Prisma.LeadLogCreateManyInput, 'leadId' | 'actorId'>;
@@ -237,7 +80,11 @@ export interface LeadChangeSet {
 
 export interface BookedTime {
   startsAt: Date;
+  endsAt: Date | null;
   purpose: string;
+  appointmentType: string;
+  /** Not given keeps the host, or takes the lead owner for a new one. */
+  hostId: string | undefined;
 }
 
 /** A step the CRM adds by itself does not end the task that is open. */
@@ -261,10 +108,17 @@ export interface ChangeResult<R> {
   result: R;
 }
 
-/** What an edit needs besides the body: checked vehicles and the person editing. */
+/** What an edit needs besides the body: checked vehicles, the names of the documents and the person editing. */
 export interface EditContext {
   vehicles: NamedVehicle[] | undefined;
   actorId: string;
+  documents: OptionLabels;
+}
+
+/** What the work part needs: the names of the documents and the vehicles of the lead. */
+export interface WorkContext {
+  documents: OptionLabels;
+  vehicles: VehicleChoice[];
 }
 
 export type TradeInDto = NonNullable<UpdateLeadDto['tradeIn']>;

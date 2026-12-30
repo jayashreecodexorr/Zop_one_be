@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { LIMITS } from '@common/constants';
 import { OPEN_LEAD_STATUSES } from '../customers/customers.constants';
+import { onTeam } from '../leads/lead-people.util';
 import { LOST_STATUSES } from './opportunities.constants';
 import type { BoardFilters, BoardScope } from './opportunities.types';
 
@@ -12,7 +13,7 @@ export const openWhere = ({ locationIds }: BoardScope): Prisma.LeadWhereInput =>
 });
 
 export const mineWhere = (scope: BoardScope): Prisma.LeadWhereInput => ({
-  AND: [openWhere(scope), { ownerId: scope.userId }],
+  AND: [openWhere(scope), onTeam(scope.userId)],
 });
 
 export const lostWhere = ({ locationIds }: BoardScope): Prisma.LeadWhereInput => ({
@@ -21,13 +22,13 @@ export const lostWhere = ({ locationIds }: BoardScope): Prisma.LeadWhereInput =>
 });
 
 export const boardWhere = (
-  { view, owner, source, vehicle, minDays }: BoardFilters,
+  { view, owner, sourceId, vehicle, minDays }: BoardFilters,
   scope: BoardScope,
 ): Prisma.LeadWhereInput => ({
   AND: [
     view === 'mine' ? mineWhere(scope) : openWhere(scope),
-    owner ? { ownerId: owner } : {},
-    source ? { source } : {},
+    owner ? onTeam(owner) : {},
+    sourceId ? { sourceId } : {},
     vehicle ? { vehicles: { some: { name: { contains: vehicle, mode: 'insensitive' } } } } : {},
     minDays === undefined
       ? {}

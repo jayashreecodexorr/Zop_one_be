@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionCode } from '../../lead-options/dto/lead-options.dto';
 import { LIMITS, MESSAGES } from '@common/constants';
 import {
   count,
@@ -31,7 +32,7 @@ const lienSchema = z.strictObject({
 
 const appraisalFields = z.strictObject({
   typeCode: code(options.APPRAISAL_TYPES),
-  source: optionalText(LIMITS.CODE_MAX),
+  sourceId: optionCode.nullable(),
   appraiserId: z.uuid().nullable(),
   appraisalDate: day.nullable(),
   message: longText,
@@ -48,8 +49,8 @@ const appraisalFields = z.strictObject({
   exteriorColour: optionalText(),
   interiorColour: optionalText(),
   keyCount: count(APPRAISAL_LIMITS.KEYS_MAX).nullable(),
-  features: z.array(requiredText()).max(APPRAISAL_LIMITS.FEATURES_MAX),
-  carfaxUrl: z
+  featureIds: z.array(optionCode).max(APPRAISAL_LIMITS.FEATURES_MAX),
+  carfaxReport: z
     .url({ protocol: /^https$/ })
     .max(LIMITS.URL_MAX)
     .nullable(),

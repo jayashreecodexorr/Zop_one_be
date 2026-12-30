@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import type { TenantTx } from '@common/types/repository.types';
 import type { Stamp } from '../records/records.types';
-import { TASK_OF_ACTION } from './schedule.constants';
+import { OPEN_TASKS, TASK_OF_ACTION } from './schedule.constants';
 import { nextTaskOf } from './schedule-sync.util';
 import { AUTO_ACTIONS } from '../lead-page/lead-page.constants';
 import type { NextStep } from '../lead-page/lead-page.types';
@@ -30,7 +30,13 @@ export const replaceNextTask = async (
   isDone: boolean,
   stamp: Stamp,
 ): Promise<void> => {
-  const current = await nextTaskOf(tx, leadId);
+  // A call the CRM adds again moves the open one, also when another task comes before it
+  const same =
+    next?.isAuto &&
+    (await tx.task.findFirst({
+      where: { leadId, title: next.title, status: { in: [...OPEN_TASKS] } },
+    }));
+  const current = same || (await nextTaskOf(tx, leadId));
   if (current && !isDone && next && current.title === next.title) {
     await tx.task.updateMany({
       where: { id: current.id },

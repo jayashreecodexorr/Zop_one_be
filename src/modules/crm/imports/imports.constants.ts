@@ -136,7 +136,10 @@ export const FIELD_ALIASES: Readonly<Record<string, readonly string[]>> = {
   ...VEHICLE_ALIASES,
 };
 
-/** Words in a source or type cell that pick the value; nothing found uses the default. */
+/**
+ * Words in a source or type cell that pick the value; nothing found uses the default. A source cell
+ * is first compared with the sources of the dealership.
+ */
 export const LEAD_WORDS = {
   source: [
     ['meta_ads', ['facebook', 'meta', 'instagram']],
@@ -150,13 +153,12 @@ export const LEAD_WORDS = {
   ],
   type: [
     ['finance', ['financ', 'loan']],
-    ['lease', ['leas']],
     ['cash', ['cash']],
   ],
 } as const;
 
 /** An unknown source is Website, as the frontend contract says. */
-export const LEAD_DEFAULTS = { source: 'website', type: 'cash' } as const;
+export const LEAD_DEFAULTS = { source: 'website' } as const;
 
 /** Inventory columns read but not saved as such: model_trim is split into model and trim; one location per dealership. */
 export const VEHICLE_READ_ONLY_FIELDS = ['model_trim', 'location'];
@@ -191,5 +193,5 @@ export const ROW_MESSAGE = {
   EMAIL_INVALID: 'Email is not valid',
   STOCK_MISSING: 'Stock number or VIN is missing',
   VEHICLE_FIELDS: 'Year, make and model are needed for a new vehicle',
-  sameAs: (row: number) => `Same as row ${row}; only the first one is used`,
+  sameAs: (row: number) => `Same as row ${row}; only the last one is used`,
 } as const;

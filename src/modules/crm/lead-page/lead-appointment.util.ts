@@ -1,5 +1,7 @@
 import { ERROR_CODE, LIMITS, MESSAGES } from '@common/constants';
 import { AppException } from '@common/utils/app.exception';
+import { readable } from '../lead-options/lead-options.util';
+import { typeOfPurpose } from '../schedule/schedule.util';
 import type { LeadChanges } from './lead-change.util';
 import { AUTO_ACTIONS } from './lead-page.constants';
 import type { AppointmentDto, AppointmentStatus, LeadState } from './lead-page.types';
@@ -19,15 +21,23 @@ export const endConfirmCall = (
 /** Books an appointment, or moves the booked one; adds the confirm call unless a next action came too. */
 export const bookAppointment = (
   lead: LeadState,
-  { startsAt, purpose }: AppointmentDto,
+  { startsAt, endsAt, hostId, ...booked }: AppointmentDto,
   changes: LeadChanges,
   hasNextAction: boolean,
 ): void => {
+  const appointmentType = booked.appointmentType ?? typeOfPurpose(booked.purpose ?? '');
+  const purpose = booked.purpose ?? readable(appointmentType);
   if (!hasNextAction) {
     const dueAt = Math.max(Date.now(), new Date(startsAt).getTime() - LIMITS.DAY_MS);
     changes.nextAction({ type: 'call', title: AUTO_ACTIONS.CONFIRM, dueAt: new Date(dueAt) }, true);
   }
-  changes.appointment({ startsAt: new Date(startsAt), purpose });
+  changes.appointment({
+    startsAt: new Date(startsAt),
+    endsAt: endsAt ? new Date(endsAt) : null,
+    appointmentType,
+    hostId,
+    purpose,
+  });
   changes.update({ isMissedAppointment: false });
   changes.event(lead.appointmentAt ? 'appointment_moved' : 'appointment_booked', purpose);
   changes.advance('appointment');

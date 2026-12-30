@@ -1,8 +1,8 @@
-import { LeadLogType, type JourneyStage } from '@prisma/client';
+import { LeadLogType } from '@prisma/client';
 import { ERROR_CODE, MESSAGES } from '@common/constants';
 import type { TenantTx } from '@common/types/repository.types';
 import { AppException } from '@common/utils/app.exception';
-import { JOURNEY_STAGES } from '../leads/leads.constants';
+import { isAhead as isStepAhead } from '../journey/journey.util';
 import { MILESTONES } from './records.constants';
 import type { ActivityDraft, Milestone } from './records.types';
 
@@ -21,8 +21,6 @@ export const assertSaved = (count: number): void => {
 export const logActivity = (tx: TenantTx, draft: ActivityDraft): Promise<unknown> =>
   tx.activity.create({ data: { ...draft, occurredAt: new Date() } });
 
-const stageIndex = (stage: JourneyStage): number => JOURNEY_STAGES.indexOf(stage);
-
 /** Keeps the first time of a milestone and moves the journey forward to it; never back. */
 export const reachMilestone = async (
   tx: TenantTx,
@@ -35,7 +33,8 @@ export const reachMilestone = async (
     return;
   }
   const column = MILESTONES[milestone];
-  const isAhead = stageIndex(milestone) > stageIndex(lead.journeyStage);
+  const steps = await tx.journeyStep.findMany({ orderBy: { position: 'asc' } });
+  const isAhead = isStepAhead(steps, milestone, lead.journeyStage);
   if (lead[column] && !isAhead) {
     return;
   }

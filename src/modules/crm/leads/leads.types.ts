@@ -1,6 +1,8 @@
 import type { ActivityChannel, NextActionType, Prisma } from '@prisma/client';
 import type { z } from 'zod';
 import type { PageArgs } from '@common/types/pagination.types';
+import { JOURNEY_SELECT } from '../journey/journey.constants';
+import type { JourneyItem } from '../journey/journey.types';
 import type { createLeadSchema } from './dto/create-lead.dto';
 import type { leadStatsSchema, listLeadsSchema } from './dto/list-leads.dto';
 
@@ -17,16 +19,23 @@ export const memberSelect = (dealerId: string) =>
     memberships: { where: { dealerId }, select: { role: { select: { name: true } } } },
   }) satisfies Prisma.UserSelect;
 
-export interface BdcPeople {
+/** The team of a lead: its main person and the BDC people. */
+export interface LeadPeople {
+  ownerId: string | null;
   bdcIds: string[];
-  bdcAgentId: string | null;
 }
+
+/** When the customer last answered, and when anything last happened. */
+export type ContactTimes = Record<'lastContactAt' | 'lastActivityAt', Date | null>;
+
+/** A reply or a connected call engages; anything sent without one is an attempt. */
+export type Engagement = 'no_contact' | 'attempted' | 'engaged';
 
 /** Columns of the dictionary that only the lead page shows. */
 export const LEAD_FIELDS_SELECT = {
-  subsource: true,
-  leadType: true,
+  subsourceId: true,
   bdcIds: true,
+  leadType: true,
   financeAdvisorId: true,
   paymentFrequency: true,
   maxBiweeklyBudget: true,
@@ -37,25 +46,15 @@ export const LEAD_FIELDS_SELECT = {
   conversationState: true,
 } satisfies Prisma.LeadSelect;
 
-/** The first time each milestone was reached. */
-export const MILESTONE_SELECT = {
-  firstContactAt: true,
-  firstBookingAt: true,
-  firstVisitAt: true,
-  firstDriveAt: true,
-  firstQuoteAt: true,
-  soldAt: true,
-} satisfies Prisma.LeadSelect;
-
 export const leadListSelect = (dealerId: string) =>
   ({
     id: true,
     leadNumber: true,
-    source: true,
-    campaign: true,
+    sourceId: true,
+    campaignId: true,
     statusCode: true,
     purchaseType: true,
-    journeyStage: true,
+    ...JOURNEY_SELECT,
     isUnread: true,
     lastActivityAt: true,
     lastActivityChannel: true,
@@ -66,7 +65,9 @@ export const leadListSelect = (dealerId: string) =>
     appointmentAt: true,
     appointmentPurpose: true,
     isAppointmentConfirmed: true,
-    customer: { select: { firstName: true, lastName: true, phone: true, email: true } },
+    customer: {
+      select: { firstName: true, lastName: true, phone: true, mobile: true, email: true },
+    },
     owner: { select: memberSelect(dealerId) },
     vehicles: {
       select: { name: true },
@@ -125,11 +126,14 @@ export interface LeadListItem {
   email: string;
   contactChannels: ContactChannel[];
   owner: UserSummary | null;
-  source: LeadListRow['source'];
-  campaign: string | null;
+  sourceId: string;
+  campaignId: string | null;
   statusCode: LeadListRow['statusCode'];
   purchaseType: LeadListRow['purchaseType'];
-  journeyStage: LeadListRow['journeyStage'];
+  /** The code of the furthest step the lead reached. */
+  journeyStage: string;
+  /** Every step of the dealership, in order, with its state on this lead. */
+  journey: JourneyItem[];
   /** Names of the vehicles, the primary one first. */
   vehicles: string[];
   appointment: LeadAppointment | null;
@@ -145,8 +149,6 @@ export interface LeadStatusItem {
   label: string;
   /** False when the status closes the lead. */
   isOpen: boolean;
-  /** Offered in dropdowns; the others only name the status of leads that have it. */
-  isActive: boolean;
 }
 
 /** The stats that are counted from the leads table. */
@@ -183,7 +185,7 @@ export interface LeadStats {
   inShowroom: number;
   beBack: number;
   soldMonthToDate: number;
-  /** Active members of the dealership, for the owner filter and the Assigned To list. */
+  /** Active members of the dealership, for the owner filter and the Team members list. */
   owners: UserSummary[];
 }
 

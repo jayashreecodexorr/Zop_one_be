@@ -5,7 +5,7 @@
 | Base URL (local)       | `http://localhost:4000/api/v1`                    |
 | Swagger (when enabled) | `http://localhost:4000/api/docs`                  |
 | Format                 | JSON, `snake_case` keys in requests and responses |
-| Total endpoints        | 136                                               |
+| Total endpoints        | 138                                               |
 
 All paths below come after the base URL. Example: `POST /auth/login` is `http://localhost:4000/api/v1/auth/login`.
 
@@ -107,7 +107,7 @@ Paginated lists take `?page=1&limit=20`. The highest `limit` is 100.
 | 409    | `ALREADY_EXISTS`       | Duplicate name or email                                             |
 | 409    | `INVALID_STATE`        | Not possible in the current state                                   |
 | 409    | `LINK_REAUTH_REQUIRED` | The linked account's password changed: link it again                |
-| 413    | `PAYLOAD_TOO_LARGE`    | Partner payload over 5 MB                                         |
+| 413    | `PAYLOAD_TOO_LARGE`    | Partner payload over 5 MB                                           |
 | 422    | `OTP_EXPIRED`          | OTP expired or too many tries                                       |
 | 422    | `LINK_EXPIRED`         | Invite or import file is used, unknown or expired                   |
 | 429    | `RATE_LIMITED`         | Over 60 partner calls a minute for one API key                      |
@@ -708,11 +708,17 @@ Users see only leads of their own locations.
   "email": "john@example.com",
   "contact_channels": ["call", "sms", "email"],
   "owner": { "id": "3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f", "name": "Sara Sales", "title": "Sales" },
-  "source": "website",
-  "campaign": null,
+  "source_id": "website",
+  "campaign_id": null,
   "status_code": "not_contacted",
   "purchase_type": "finance",
-  "journey_stage": "created",
+  "journey_stage": "appointment",
+  "journey": [
+    { "code": "created", "label": "Created", "state": "done", "is_manual": false },
+    { "code": "contacted", "label": "Contacted", "state": "skipped", "is_manual": false },
+    { "code": "appointment", "label": "Appt.", "state": "done", "is_manual": false },
+    { "code": "visit", "label": "Visit", "state": "pending", "is_manual": false }
+  ],
   "vehicles": ["2024 Honda Civic EX"],
   "appointment": {
     "starts_at": "2026-12-30T15:00:00.000Z",
@@ -731,7 +737,17 @@ Users see only leads of their own locations.
 }
 ```
 
-`owner`, `campaign`, `appointment`, `next_action` and `last_activity` can be `null`.
+`owner`, `campaign_id`, `purchase_type`, `appointment`, `next_action` and `last_activity` can be `null`. `owner` is the salesperson; 9.4 also has the BDC agents in `bdc`.
+
+`journey` has every step of the dealership in order (the example shows four). Show the `label`; the steps come from the database, so a dealership can have more than seven.
+
+| `state`   | Meaning                                                           |
+| --------- | ----------------------------------------------------------------- |
+| `done`    | The work really happened                                          |
+| `skipped` | A later step is done and this one is not. Show a dash, not a tick |
+| `pending` | Not yet                                                           |
+
+The work ticks a built-in step: `created` (the lead is made), `contacted` (a call, message or email), `appointment` (booked; a cancelled appointment or a no-show takes the tick away until it is booked again), `visit` (check-in or a test drive; a visit without a booking ticks `appointment` too), `test_drive`, `numbers` (a quote or price) and `sold`. `is_manual: true` marks a step the dealership added; a user ticks it with `journey_step` in [9.5](#95-update-a-lead). `journey_stage` is the code of the furthest step reached.
 
 ### 9.1 Create a lead
 
@@ -748,19 +764,19 @@ A customer with the same phone (last 10 digits) or email is reused.
   "last_name": "Smith",
   "phone": "+1 416 555 0123",
   "email": "john@example.com",
-  "source": "website",
-  "campaign": "",
-  "owner_id": null,
-  "journey_stage": "created",
+  "source_id": "website",
+  "subsource_id": null,
+  "campaign_id": null,
+  "owner_id": "3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f",
+  "bdc_ids": ["c5e6f708-2b3c-4d4e-8f90-4d5e6f708192"],
+  "lead_type": "retail",
   "purchase_type": "finance",
   "vehicles": [
     { "inventory_vehicle_id": "b2c3d4e5-7081-4293-9e45-92a3b4c5d6e7", "is_primary": true }
   ],
   "note": "Wants a test drive this week",
   "store_id": "b4d5e6f7-1a2b-4c3d-9e8f-3c4d5e6f7081",
-  "bdc_agent_id": null,
   "profile": {
-    "customer_kind": "retail",
     "budget_min": 20000,
     "budget_max": 30000,
     "payment_goal": 450,
@@ -771,63 +787,71 @@ A customer with the same phone (last 10 digits) or email is reused.
 }
 ```
 
-| Field           | Type   | Required                         | Rules                                                                   |
-| --------------- | ------ | -------------------------------- | ----------------------------------------------------------------------- |
-| `customer_id`   | uuid   | Required, can be null            | Picks an existing customer                                              |
-| `first_name`    | string | Yes                              | 1–120 characters                                                        |
-| `last_name`     | string | Yes, can be `""`                 | Up to 120 characters                                                    |
-| `phone`         | string | Yes, can be `""`                 | At least 10 digits. A phone or an email is needed                       |
-| `email`         | string | Yes, can be `""`                 | Valid email                                                             |
-| `source`        | enum   | Yes                              | See [Allowed values](#29-allowed-values)                                |
-| `campaign`      | string | Yes, can be `""`                 | Up to 120 characters                                                    |
-| `owner_id`      | uuid   | Required, can be null            | An active member                                                        |
-| `journey_stage` | enum   | Yes                              | Any stage except `sold`                                                 |
-| `purchase_type` | enum   | Yes                              | `finance`, `lease`, `cash`, `undecided`                                 |
-| `vehicles`      | array  | Yes, can be `[]`                 | Up to 10, at most one primary                                           |
-| `note`          | string | Yes, can be `""`                 | Up to 2000 characters; saved as the pinned note                         |
-| `store_id`      | uuid   | Only with more than one location | One of the user's locations                                             |
-| `bdc_agent_id`  | uuid   | No                               | An active member, or null                                               |
-| `profile`       | object | No                               | When sent, all six keys are needed; all but `customer_kind` can be null |
-| `trade_in`      | object | No                               | When sent, all three keys are needed; can be null                       |
+| Field           | Type          | Required                         | Rules                                                        |
+| --------------- | ------------- | -------------------------------- | ------------------------------------------------------------ |
+| `customer_id`   | uuid          | Required, can be null            | Picks an existing customer                                   |
+| `first_name`    | string        | Yes                              | 1–120 characters                                             |
+| `last_name`     | string        | Yes, can be `""`                 | Up to 120 characters                                         |
+| `phone`         | string        | Yes, can be `""`                 | At least 10 digits. A phone or an email is needed            |
+| `email`         | string        | Yes, can be `""`                 | Valid email                                                  |
+| `source_id`     | string        | Yes                              | A `lead_source` code of [9.7](#97-lists-of-the-lead-screens) |
+| `campaign_id`   | string        | No, default null                 | A `campaign` code of 9.7 that belongs to `source_id`         |
+| `owner_id`      | uuid          | No, can be null                  | The salesperson; without it the user who creates the lead    |
+| `bdc_ids`       | list of uuids | No, default `[]`                 | The BDC agents: active members                               |
+| `purchase_type` | string        | Required, can be null            | `cash`, `finance`, `undecided`                               |
+| `vehicles`      | array         | Yes, can be `[]`                 | Up to 10, at most one primary                                |
+| `note`          | string        | Yes, can be `""`                 | Up to 2000 characters; saved as the pinned note              |
+| `store_id`      | uuid          | Only with more than one location | One of the user's locations                                  |
+| `profile`       | object        | No                               | When sent, all five keys are needed; each can be null        |
+| `trade_in`      | object        | No                               | When sent, all three keys are needed; can be null            |
 
 **More optional fields**, also accepted by 9.5
 
-| Field                                | Values                                                                      |
-| ------------------------------------ | --------------------------------------------------------------------------- |
-| `status_code`                        | Start status, default `not_contacted`. Any status except `sold`             |
-| `mobile`                             | string, up to 20 characters (create only)                                   |
-| `subsource`                          | string, up to 255 characters                                                |
-| `lead_type`                          | `retail`, `wholesale`, `only_sell`, `other`                                 |
-| `bdc_ids`                            | list of user ids, up to 10                                                  |
-| `finance_advisor_id`                 | uuid                                                                        |
-| `payment_frequency`                  | `weekly`, `bi_weekly`, `monthly`. Needed when `profile.payment_goal` is set |
-| `max_biweekly_budget`                | number                                                                      |
-| `has_trade`                          | `yes`, `no`, `undecided`. `yes` opens the first Trade appraisal             |
-| `cosigner_available`                 | `yes`, `no`, `undecided`                                                    |
-| `store_visit_date`, `be_back_at`     | date; date and time                                                         |
-| `social_lead_id`, `original_message` | string (create only)                                                        |
+| Field                                | Values                                                                                          |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `status_code`                        | Start status, default `not_contacted`. Any status except `sold` (create; 9.5 has its own rules) |
+| `mobile`                             | string, up to 20 characters (create only)                                                       |
+| `preferred_channel`                  | `email`, `sms`, `phone`, `whatsapp`, `no_preference` (create only)                              |
+| `language_code`                      | A `language` code of 9.7 (create only)                                                          |
+| `email_opt_out`, `sms_opt_out`       | boolean (create only)                                                                           |
+| `subsource_id`                       | A `lead_subsource` code of 9.7 that belongs to `source_id`                                      |
+| `lead_type`                          | `retail`, `wholesale`, `only_sell`, `other`                                                     |
+| `finance_advisor_id`                 | uuid                                                                                            |
+| `payment_frequency`                  | `weekly`, `bi_weekly`, `monthly`. Needed when `profile.payment_goal` is set                     |
+| `max_biweekly_budget`                | number                                                                                          |
+| `has_trade`                          | `yes`, `no`, `undecided`. `yes` opens the first Trade appraisal                                 |
+| `cosigner_available`                 | `yes`, `no`, `undecided`                                                                        |
+| `store_visit_date`, `be_back_at`     | date; date and time                                                                             |
+| `social_lead_id`, `original_message` | string (create only)                                                                            |
 
 Amounts are whole numbers from 0 to 10,000,000.
 
 **Response:** the lead row object plus `"is_existing_customer": false`
 
+When the customer is already saved, `mobile`, `preferred_channel`, `language_code` and the opt-outs change only what is sent, and `false` never opts a customer in again; use 11.3 for that.
+
+**Errors**
+
+- 400 `This choice is not in the list of your dealership; add it first` when `source_id`, `subsource_id` or `campaign_id` is not in the list of 9.7.
+- 400 when `subsource_id` or `campaign_id` belongs to another source.
+
 ### 9.2 List leads
 
 `GET /leads` · Permission `leads.view` · 200
 
-| Query                  | Type   | Notes                                                                              |
-| ---------------------- | ------ | ---------------------------------------------------------------------------------- |
-| `tab`                  | enum   | `all` (default), `mine`, `unread`, `appointments_today`, `in_showroom`, `be_back`  |
-| `status_code`          | enum   | Junk leads are hidden unless `status_code=junk`                                    |
-| `owner`                | uuid   | Owner's user id                                                                    |
-| `source`               | enum   | Lead source                                                                        |
-| `purchase_type`        | enum   | `finance`, `lease`, `cash`, `undecided`                                            |
-| `journey`              | enum   | Journey stage                                                                      |
-| `follow_up`            | enum   | `overdue`, `no_next_action`, `missed_appointment`                                  |
-| `inventory_vehicle_id` | uuid   | Leads that want this vehicle                                                       |
-| `store_id`             | uuid   | One location                                                                       |
-| `sort`                 | enum   | `name`, `owner`, `journey`; put `-` in front for descending. Default: newest first |
-| `page`, `limit`        | number | Default 1 and **100**                                                              |
+| Query                  | Type   | Notes                                                                                                                                |
+| ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `tab`                  | enum   | `all` (default), `mine` (leads where the user is the owner or a BDC agent), `unread`, `appointments_today`, `in_showroom`, `be_back` |
+| `status_code`          | enum   | Junk leads are hidden unless `status_code=junk_lead`                                                                                 |
+| `owner`                | uuid   | User id of the owner or a BDC agent                                                                                                  |
+| `source_id`            | string | A `lead_source` code of 9.7                                                                                                          |
+| `purchase_type`        | string | `cash`, `finance`, `undecided`                                                                                                       |
+| `journey`              | string | A `journey_stage` code of 9.7: the furthest step reached                                                                             |
+| `follow_up`            | enum   | `overdue`, `no_next_action`, `missed_appointment`                                                                                    |
+| `inventory_vehicle_id` | uuid   | Leads that want this vehicle                                                                                                         |
+| `store_id`             | uuid   | One location                                                                                                                         |
+| `sort`                 | enum   | `name`, `owner`, `journey`; put `-` in front for descending. Default: newest first                                                   |
+| `page`, `limit`        | number | Default 1 and **100**                                                                                                                |
 
 **Response:** paginated list of lead rows
 
@@ -855,7 +879,7 @@ Amounts are whole numbers from 0 to 10,000,000.
 }
 ```
 
-`owners` are the active members, for the owner filter and the "Assigned to" list.
+`owners` are the active members, for the owner filter and the people of a lead.
 
 ### 9.4 Get one lead
 
@@ -869,7 +893,20 @@ Amounts are whole numbers from 0 to 10,000,000.
   "conversation_id": "a1b2c3d4-6f70-4182-8d34-8192a3b4c5d6",
   "dealership": "City Motors",
   "customer_id": "c3d4e5f6-8192-43a4-8f56-a3b4c5d6e7f8",
-  "bdc_agent": null,
+  "customer": {
+    "first_name": "John",
+    "last_name": "Smith",
+    "phone": "+1 416 555 0123",
+    "mobile": null,
+    "email": "john@example.com",
+    "preferred_channel": "sms",
+    "language_code": "en",
+    "email_opt_out": false,
+    "sms_opt_out": false,
+    "row_version": 1
+  },
+  "owner_id": "3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f",
+  "bdc": [{ "id": "c5e6f708-2b3c-4d4e-8f90-4d5e6f708192", "name": "Bea Brown", "title": "BDC" }],
   "vehicles": [
     {
       "vehicle_interest_id": "c6d7e8f9-7081-4293-9e45-92a3b4c5d6e8",
@@ -887,9 +924,9 @@ Amounts are whole numbers from 0 to 10,000,000.
   },
   "extra_details": [],
   "fields": {
-    "subsource": null,
+    "subsource_id": null,
+    "bdc_ids": ["c5e6f708-2b3c-4d4e-8f90-4d5e6f708192"],
     "lead_type": "retail",
-    "bdc_ids": [],
     "finance_advisor_id": null,
     "payment_frequency": "bi_weekly",
     "max_biweekly_budget": null,
@@ -910,11 +947,25 @@ Amounts are whole numbers from 0 to 10,000,000.
     "first_quote_at": null,
     "sold_at": null
   },
-  "inquiries_count": 0,
-  "tasks_count": 0,
-  "notes_count": 1,
+  "next_task_id": null,
+  "next_appointment_id": "a7b8c9d0-6f70-4182-8d34-8192a3b4c5d6",
+  "next_appointment": {
+    "id": "a7b8c9d0-6f70-4182-8d34-8192a3b4c5d6",
+    "appointment_type": "test_drive",
+    "starts_at": "2026-12-30T15:00:00.000Z",
+    "ends_at": "2026-12-30T15:30:00.000Z",
+    "host": { "id": "3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f", "name": "Sara Sales", "title": "Sales" }
+  },
+  "pinned_note_id": "e5f60718-a3b4-45c6-9178-c5d6e7f8091a",
+  "latest_quote_ids": [],
+  "tab_counts": { "inquiries": 0, "appraisals": 0, "vehicles": 1, "tasks": 0, "notes": 1 },
   "delivery_stage": null,
   "is_in_showroom": false,
+  "last_appointment": {
+    "starts_at": "2026-12-27T15:00:00.000Z",
+    "purpose": "Test drive",
+    "status": "cancelled"
+  },
   "log": [
     {
       "id": "d4e5f607-92a3-44b5-9067-b4c5d6e7f809",
@@ -925,11 +976,10 @@ Amounts are whole numbers from 0 to 10,000,000.
       "status": "not_contacted"
     }
   ],
-  "engagement": "no_response",
+  "engagement": "no_contact",
   "last_contact_at": null,
   "is_flagged": false,
   "profile": {
-    "customer_kind": "retail",
     "budget_min": 20000,
     "budget_max": 30000,
     "payment_goal": 450,
@@ -943,12 +993,28 @@ Amounts are whole numbers from 0 to 10,000,000.
     "payoff_amount": 2000,
     "is_agreed": false
   },
-  "requested_items": [{ "document_type": "drivers_license", "status": "missing" }]
+  "requested_items": [
+    {
+      "id": null,
+      "document_type": "drivers_license",
+      "label": "Driver's license",
+      "status": "missing",
+      "due_on": null,
+      "reason": null
+    }
+  ]
 }
 ```
 
+- `customer` has the saved contact fields; send its `row_version` with 11.3. The `phone` of the lead is the mobile when there is no phone.
+- `next_appointment` is the open appointment, or `null`. Its `host` and `ends_at` can be `null`.
+
 - `vehicles[].inventory` is the inventory row (see section 12), or `null` when the vehicle is gone.
-- `engagement`: `engaged`, `cooling`, `cold`, `no_response`.
+- `last_appointment` is the appointment changed last, also a cancelled or missed one: `starts_at`, `purpose`, `status`; `null` when the lead never had one. `appointment` has only an open one.
+- `owner` is the salesperson and `bdc` the BDC agents. `title` is the role.
+- `latest_quote_ids` has `vehicle_interest_id` and `worksheet_version_id` for each vehicle with a quote.
+- `requested_items` has the default documents of the dealership and every other one asked for on this lead; `trade_payoff` only with a trade-in. `status` is a `requested_item_status` of 9.7, or `missing` when it was never asked for; `id` is then `null`. Change one with [23.9](#239-update-a-requested-item).
+- `engagement` is worked out by the backend: `no_contact` (nobody tried yet), `attempted` (tried, no answer), `engaged` (the customer answered).
 - `log` is oldest first. Besides the common fields, an entry has: `from` and `status` (type `status`), `stage` (`journey`), `event` and `detail` (`event`), `assignees` (`assigned`).
 - `credit` is `null` until a credit application is started (section 25).
 - `delivery_stage` is a placeholder for now.
@@ -959,37 +1025,37 @@ Amounts are whole numbers from 0 to 10,000,000.
 
 One endpoint for every change. Send at least one field, in any mix. With only `showroom.manage`, a user may send just `appointment`, `appointment_status` and `showroom`.
 
-| Field                                                                                                                    | Type           | Notes                                                                                       |
-| ------------------------------------------------------------------------------------------------------------------------ | -------------- | ------------------------------------------------------------------------------------------- |
-| `store_id`, `source`, `campaign`, `owner_id`, `bdc_agent_id`, `purchase_type`, `vehicles`, `profile`, `trade_in`, `note` | as in 9.1      | `vehicles` replaces the whole list; `trade_in: null` removes it; `note: ""` unpins the note |
-| `is_trade_agreed`                                                                                                        | boolean        | The customer agrees to the trade value; the lead needs a trade-in                           |
-| `is_flagged`                                                                                                             | boolean        | Marks the lead as hot                                                                       |
-| `journey_stage`                                                                                                          | enum           | Any stage except `sold`; `appointment` needs a booked appointment                           |
-| `status_code`                                                                                                            | enum           | See [Allowed values](#29-allowed-values)                                                    |
-| `conversation_state`                                                                                                     | enum           | `open`, `closed`                                                                            |
-| `status_reason`                                                                                                          | string         | Up to 500 characters; saved when the lead becomes lost or junk                              |
-| The optional fields of 9.1                                                                                               |                | All except `mobile`, `social_lead_id` and `original_message`                                |
-| `next_action`                                                                                                            | object or null | `type` (`call`, `message`, `email`, `task`), `title` (1–200), `due_at`                      |
-| `next_action_done`                                                                                                       | boolean        | Marks the current next action as done                                                       |
-| `appointment`                                                                                                            | object         | `starts_at`, `purpose` (1–200). Books or moves the appointment                              |
-| `appointment_status`                                                                                                     | enum           | `confirmed`, `no_show`, `cancelled`. Not together with `appointment`                        |
-| `showroom`                                                                                                               | object         | Check-in or check-out, see below                                                            |
-| `requested_items`                                                                                                        | array          | `document_type` and `status` (`requested`, `received`, `missing`); each document once       |
+| Field                                                                                                                     | Type           | Notes                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `store_id`, `source_id`, `campaign_id`, `owner_id`, `bdc_ids`, `purchase_type`, `vehicles`, `profile`, `trade_in`, `note` | as in 9.1      | `owner_id` cannot be null here; `bdc_ids` and `vehicles` replace the whole list; `trade_in: null` removes it; `note: ""` unpins the note  |
+| `is_trade_agreed`                                                                                                         | boolean        | The customer agrees to the trade value; the lead needs a trade-in                                                                         |
+| `is_flagged`                                                                                                              | boolean        | Marks the lead as hot                                                                                                                     |
+| `journey_step`                                                                                                            | object         | `code` and `is_done`: ticks a step the dealership added, or takes the tick away. Built-in steps are ticked by the work                    |
+| `status_code`                                                                                                             | enum           | See [Allowed values](#29-allowed-values)                                                                                                  |
+| `conversation_state`                                                                                                      | enum           | `open`, `closed`                                                                                                                          |
+| `status_reason`                                                                                                           | string         | Up to 500 characters; saved with `bought_elsewhere` or `junk_lead`                                                                        |
+| The optional fields of 9.1                                                                                                |                | All except the ones marked "create only". Change the contact fields of the customer with [11.3](#113-update-a-customer)                   |
+| `next_action`                                                                                                             | object or null | `type` (`call`, `message`, `email`, `task`), `title` (1–200), `due_at`                                                                    |
+| `next_action_done`                                                                                                        | boolean        | Marks the current next action as done                                                                                                     |
+| `appointment`                                                                                                             | object         | Books or moves the appointment, see below                                                                                                 |
+| `appointment_status`                                                                                                      | enum           | `confirmed`, `no_show`, `cancelled`. Not together with `appointment`                                                                      |
+| `showroom`                                                                                                                | object         | Check-in or check-out, see below                                                                                                          |
+| `requested_items`                                                                                                         | array          | `document_type` (a code of 9.7), `status` (`requested`, `received`, `missing`) and optional `due_on` (date); up to 50, each document once |
 
 **Payload: edit the lead**
 
 ```json
 {
   "owner_id": "3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f",
-  "purchase_type": "lease",
+  "purchase_type": "finance",
   "note": "Prefers a call after 5 pm"
 }
 ```
 
-**Payload: move the stage**
+**Payload: tick a step the dealership added** (`false` takes the tick away)
 
 ```json
-{ "journey_stage": "contacted" }
+{ "journey_step": { "code": "deposit", "is_done": true } }
 ```
 
 **Payload: set the next action**
@@ -1009,8 +1075,24 @@ One endpoint for every change. Send at least one field, in any mix. With only `s
 **Payload: book or move an appointment**
 
 ```json
-{ "appointment": { "starts_at": "2026-12-30T15:00:00Z", "purpose": "Test drive" } }
+{
+  "appointment": {
+    "starts_at": "2026-12-30T15:00:00Z",
+    "ends_at": "2026-12-30T15:30:00Z",
+    "appointment_type": "test_drive",
+    "purpose": "Test drive",
+    "host_id": "3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f"
+  }
+}
 ```
+
+| Field              | Required                   | Rules                                                                                 |
+| ------------------ | -------------------------- | ------------------------------------------------------------------------------------- |
+| `starts_at`        | Yes                        | date and time                                                                         |
+| `appointment_type` | This or `purpose`          | An `appointment_type` code of 9.7; without it, worked out from the words of `purpose` |
+| `purpose`          | This or `appointment_type` | 1–200 characters; default the name of the type                                        |
+| `ends_at`          | No                         | After `starts_at`. When an appointment is moved without it, the old end is cleared    |
+| `host_id`          | No                         | A member of the dealership. When an appointment is moved without it, the host stays   |
 
 **Payload: confirm the appointment**
 
@@ -1042,7 +1124,7 @@ One endpoint for every change. Send at least one field, in any mix. With only `s
 ```json
 {
   "requested_items": [
-    { "document_type": "drivers_license", "status": "requested" },
+    { "document_type": "drivers_license", "status": "requested", "due_on": "2027-01-05" },
     { "document_type": "insurance", "status": "requested" }
   ]
 }
@@ -1051,7 +1133,7 @@ One endpoint for every change. Send at least one field, in any mix. With only `s
 **Payload: mark as lost**
 
 ```json
-{ "status_code": "lost", "status_reason": "Bought from another dealer" }
+{ "status_code": "bought_elsewhere", "status_reason": "Bought from another dealer" }
 ```
 
 **Payload: mark as sold**
@@ -1060,12 +1142,17 @@ One endpoint for every change. Send at least one field, in any mix. With only `s
 { "status_code": "sold" }
 ```
 
+**Test drives:** at check-out, `had_test_drive: true` marks the booked drives of this visit as completed; `false` cancels them. Moving, cancelling or a no-show of the appointment does the same to its booked drives. `sold` cancels every booked drive.
+
 **Response:** the full lead (as in 9.4) plus `email_sent`: `true`, `false`, or `null` when no document was requested
 
 **Errors**
 
+- 400 when `source_id`, `subsource_id`, `campaign_id` or a `document_type` is not in the lists of 9.7.
 - 409 when the lead is sold: it can never change again.
-- 409 for `journey_stage`, `next_action`, `next_action_done`, `appointment`, `appointment_status`, `showroom` or `requested_items` on a lost or junk lead, unless the same payload reopens it with `status_code`.
+- 400 when `purchase_type` or the code of `journey_step` is not in the lists of 9.7, or when `journey_stage` is sent: the stage cannot be set by hand.
+- 409 `This step is ticked by the work itself` when `journey_step` names a built-in step.
+- 409 for `journey_step`, `next_action`, `next_action_done`, `appointment`, `appointment_status`, `showroom` or `requested_items` on a closed lead, unless the same payload reopens it with `status_code`.
 - 409 when someone else changed the lead at the same moment: reload and try again.
 - 409 when `vehicles` leaves out a vehicle that already has a test drive, quote or other record.
 
@@ -1075,26 +1162,118 @@ One endpoint for every change. Send at least one field, in any mix. With only `s
 
 `GET /leads/statuses` · Any logged-in user · 200
 
-The names and choices of `status_code`, in the order to show them. All 23 statuses are in the list; the example shows three.
+The names and choices of `status_code`, in the order to show them. All 19 statuses are in the list; the example shows two.
 
 **Response**
 
 ```json
 [
-  { "code": "not_contacted", "label": "Not Contacted", "is_open": true, "is_active": true },
-  { "code": "attempted_1", "label": "Attempted 1", "is_open": true, "is_active": false },
-  { "code": "sold", "label": "Sold", "is_open": false, "is_active": true }
+  { "code": "not_contacted", "label": "Not Contacted", "is_open": true },
+  { "code": "sold", "label": "Sold", "is_open": false }
 ]
 ```
 
-| Field       | Notes                                                                                                                       |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `code`      | The value of `status_code`                                                                                                  |
-| `label`     | The name to show                                                                                                            |
-| `is_open`   | `false` when the status closes the lead                                                                                     |
-| `is_active` | `true` for the ones to offer in a dropdown. The others are still accepted and name the status of leads that already have it |
+`is_open` is `false` for the ones that close the lead: `junk_lead`, `bought_elsewhere`, `sold` and `acquired`.
 
-Active now: `not_contacted`, `follow_up_required`, `returning_later`, `working`, `in_finance` (open), and `sold`, `lost`, `junk` (closed).
+### 9.7 Lists of the lead screens
+
+`GET /leads/options` · Any logged-in user of a dealership · 200
+
+Every dropdown of the lead screens in one call. No query and no payload.
+
+**Response** (the example shows three lists)
+
+```json
+{
+  "lead_source": [
+    { "code": "walk_in", "label": "Walk-in" },
+    { "code": "radio_ad", "label": "Radio Ad" }
+  ],
+  "lead_subsource": [{ "code": "facebook", "label": "Facebook", "parent_code": "meta_ads" }],
+  "purchase_type": [
+    { "code": "cash", "label": "Cash" },
+    { "code": "finance", "label": "Finance" },
+    { "code": "undecided", "label": "Undecided" }
+  ]
+}
+```
+
+Send the `code` in payloads and show the `label`.
+
+`lead_subsource`, `campaign` and `vehicle_model` also have `parent_code`: the lead source or make the entry belongs to. Show it only for that one; `null` means it fits every one.
+
+| Lists                                                                                                                                                                                                      | Notes                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `lead_source`, `lead_subsource`, `campaign`, `inquiry_type`, `lost_reason`, `junk_reason`, `document_type`, `vehicle_make`, `vehicle_model`, `vehicle_feature`, `product`                                  | Belong to the dealership, which adds entries with 9.8      |
+| `journey_stage`                                                                                                                                                                                            | Belongs to the dealership; steps are added in the database |
+| `lead_type`, `purchase_type`, `yes_no`                                                                                                                                                                     | Fixed; lead                                                |
+| `timeframe`, `payment_frequency`                                                                                                                                                                           | Fixed; lead                                                |
+| `preferred_channel`, `language`                                                                                                                                                                            | Fixed; customer                                            |
+| `task_type`, `appointment_type`, `requested_item_status`                                                                                                                                                   | Fixed; tasks, appointments and requested items             |
+| `body_style`, `availability`                                                                                                                                                                               | Fixed; inventory and preferred vehicles                    |
+| `vehicle_status`, `interest_level`, `product_category`, `tax_code`, `terms_source`, `installment_frequency`                                                                                                | Fixed; vehicles of interest and worksheets                 |
+| `credit_status`, `credit_condition`, `co_applicant_role`, `relationship`, `marital_status`, `housing_status`, `employment_type`, `employment_period`, `province`, `receipt_kind`, `receipt_status`         | Fixed; credit application and receipts                     |
+| `appraisal_status`, `appraisal_type`, `transmission`, `drivetrain`, `fuel_type`, `vehicle_condition`, `accident_history`, `ownership_status`, `offer_stage`, `offer_response`, `lien_status`, `photo_view` | Fixed; appraisals                                          |
+
+A new dealership starts with these entries:
+
+| List              | Entries                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------- |
+| `lead_source`     | `website`, `meta_ads`, `google_ads`, `autotrader`, `cargurus`, `referral`, `walk_in`, `phone_up`, `other` |
+| `vehicle_feature` | `leather`, `sunroof`, `navigation`, `winter_tires`, `tow_package`                                         |
+| `inquiry_type`    | `availability`, `price`, `finance`, `trade`, `only_sell`, `test_drive`, `general`                         |
+| `lost_reason`     | `bought_elsewhere`, `price_too_high`, `not_interested_anymore`, `no_response`, `other`                    |
+| `junk_reason`     | `spam`, `wrong_number_or_email`, `test_lead`, `duplicate`                                                 |
+| `document_type`   | `drivers_license`, `insurance`, `proof_of_income`, `trade_payoff`                                         |
+
+`journey_stage` starts with the seven built-in steps.
+
+For `lost_reason` and `junk_reason`, send the label as `status_reason` in 9.5.
+
+**New journey steps** are added in the database for now, not with 9.8:
+
+- Journey step: a row in `journey_steps` with `dealer_id`, `code` and `label`. `position` sets its place (built-in steps are 10 to 70); without it the step comes just before Sold.
+- To rename, change the `label`. The seven built-in steps cannot be deleted, nor a step that leads have reached.
+
+### 9.8 Add an entry to a list
+
+`POST /leads/options` · Permission `leads.create` or `leads.update` · 201
+
+The whole dealership sees the new entry at once.
+
+**Payload**
+
+```json
+{ "kind": "lead_source", "label": "Radio Ad" }
+```
+
+**Payload: a subsource of one source**
+
+```json
+{ "kind": "lead_subsource", "label": "Facebook", "parent_code": "meta_ads" }
+```
+
+| Field         | Type   | Required | Rules                                                                                                                                                  |
+| ------------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kind`        | enum   | Yes      | The lists of 9.7 that belong to the dealership, except `journey_stage`                                                                                 |
+| `label`       | string | Yes      | Up to 60 characters, with at least one letter or digit                                                                                                 |
+| `parent_code` | string | No       | Only for `lead_subsource` and `campaign` (a `lead_source` code) and `vehicle_model` (a `vehicle_make` code). Without it the entry belongs to every one |
+
+**Response**
+
+```json
+{
+  "kind": "lead_source",
+  "code": "radio_ad",
+  "label": "Radio Ad",
+  "parent_code": null,
+  "is_new": true
+}
+```
+
+A name that differs only in case, spaces or punctuation (`walk in`, `WALK-IN`) is not added again: the saved entry comes back with `"is_new": false`. The same name under another source or make is a new entry with its own code, such as `google_ads_facebook`.
+
+**Errors:** 400 when the list already has 300 entries
 
 ---
 
@@ -1104,25 +1283,25 @@ Active now: `not_contacted`, `follow_up_required`, `returning_later`, `working`,
 
 `GET /opportunities` · Permission `leads.view` (`view=all` also needs `leads.viewAll`) · 200
 
-| Query      | Type   | Notes                                       |
-| ---------- | ------ | ------------------------------------------- |
-| `view`     | enum   | `mine` (default) or `all`                   |
-| `owner`    | uuid   | Owner's user id                             |
-| `source`   | enum   | Lead source                                 |
-| `vehicle`  | string | Part of a vehicle name, up to 80 characters |
-| `min_days` | number | At least this many days in the stage, 0–365 |
-| `store_id` | uuid   | One location                                |
+| Query       | Type   | Notes                                                                       |
+| ----------- | ------ | --------------------------------------------------------------------------- |
+| `view`      | enum   | `mine` (default; leads where the user is the owner or a BDC agent) or `all` |
+| `owner`     | uuid   | User id of the owner or a BDC agent                                         |
+| `source_id` | string | A `lead_source` code of 9.7                                                 |
+| `vehicle`   | string | Part of a vehicle name, up to 80 characters                                 |
+| `min_days`  | number | At least this many days in the stage, 0–365                                 |
+| `store_id`  | uuid   | One location                                                                |
 
 **Response**
 
 ```json
 {
   "stages": [
-    { "stage": "new", "count": 5 },
-    { "stage": "contacted", "count": 3 },
-    { "stage": "appointment", "count": 2 },
-    { "stage": "visit", "count": 1 },
-    { "stage": "numbers", "count": 1 }
+    { "stage": "created", "label": "Created", "is_manual": false, "count": 5 },
+    { "stage": "contacted", "label": "Contacted", "is_manual": false, "count": 3 },
+    { "stage": "appointment", "label": "Appt.", "is_manual": false, "count": 2 },
+    { "stage": "visit", "label": "Visit / Test Drive", "is_manual": false, "count": 1 },
+    { "stage": "numbers", "label": "Numbers", "is_manual": false, "count": 1 }
   ],
   "items": [
     {
@@ -1130,8 +1309,8 @@ Active now: `not_contacted`, `follow_up_required`, `returning_later`, `working`,
       "name": "John Smith",
       "vehicle": "2024 Honda Civic EX",
       "more_vehicles": 0,
-      "source": "website",
-      "stage": "new",
+      "source_id": "website",
+      "stage": "created",
       "owner": {
         "id": "3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f",
         "name": "Sara Sales",
@@ -1148,13 +1327,13 @@ Active now: `not_contacted`, `follow_up_required`, `returning_later`, `working`,
 }
 ```
 
-`items` holds at most 1000 cards. `tabs.all` is `null` without `leads.viewAll`. To move a card, call `PATCH /leads/:id` with `journey_stage`.
+`items` holds at most 1000 cards. `tabs.all` is `null` without `leads.viewAll`. `stages` are the columns: one for each journey step of the dealership in its order, with Visit and Test Drive in one column and no column for Sold. A card moves when the work is done (book, check in, quote); only a column with `is_manual: true` takes a card by hand, with `journey_step` in 9.5.
 
 ### 10.2 Lost opportunities
 
 `GET /opportunities/lost` · Permission `leads.view` · 200
 
-**Query:** `store_id` (optional). Returns lost and junk leads, latest first, at most 500.
+**Query:** `store_id` (optional). Returns `bought_elsewhere` and `junk_lead` leads, latest first, at most 500.
 
 **Response**
 
@@ -1164,7 +1343,7 @@ Active now: `not_contacted`, `follow_up_required`, `returning_later`, `working`,
     "lead_id": "a1b2c3d4-6f70-4182-8d34-8192a3b4c5d6",
     "name": "John Smith",
     "vehicle": "2024 Honda Civic EX",
-    "status_code": "lost",
+    "status_code": "bought_elsewhere",
     "reason": "Bought from another dealer",
     "lost_at": "2026-12-28T10:00:00.000Z",
     "owner": null
@@ -1233,7 +1412,7 @@ Active now: `not_contacted`, `follow_up_required`, `returning_later`, `working`,
       "id": "a1b2c3d4-6f70-4182-8d34-8192a3b4c5d6",
       "status_code": "not_contacted",
       "journey_stage": "created",
-      "source": "website",
+      "source_id": "website",
       "vehicle": "2024 Honda Civic EX",
       "owner": null,
       "created_at": "2026-12-28T10:00:00.000Z"
@@ -1334,24 +1513,24 @@ Active now: `not_contacted`, `follow_up_required`, `returning_later`, `working`,
 }
 ```
 
-`stocked_at` is the stock date the DMS sent, or the day the vehicle was added. `days_in_stock` counts from it.
+`stocked_at` is the stock date the DMS sent, or the day the vehicle was added. `days_in_stock` counts from it. `odometer_km` is `null` when nobody sent it.
 
 ### 12.1 List vehicles
 
 `GET /inventory` · Permission `leads.view` · 200
 
-| Query                    | Type    | Notes                                                                                                                                          |
-| ------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `search`                 | string  | Stock number, VIN, year, make, model, trim                                                                                                     |
-| `availability`           | enum    | `in_stock`, `in_transit`, `reserved`, `sold`, `unavailable`                                                                                    |
-| `is_available`           | boolean | `true` = not sold, `false` = sold                                                                                                              |
-| `condition`              | enum    | `new`, `used`                                                                                                                                  |
-| `make`                   | string  | Exact make, upper or lower case                                                                                                                |
-| `min_days`, `max_days`   | number  | Days in stock                                                                                                                                  |
-| `min_price`, `max_price` | number  | Advertised price                                                                                                                               |
-| `min_km`, `max_km`       | number  | Odometer                                                                                                                                       |
-| `sort`                   | enum    | `days_in_stock`, `advertised_price`, `odometer_km`, `year`, `created_at`, `updated_at`; put `-` in front for descending. Default: newest first |
-| `page`, `limit`          | number  | Default 1 and 20                                                                                                                               |
+| Query                    | Type    | Notes                                                                                                                                                                                                    |
+| ------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search`                 | string  | Stock number, VIN, year, make, model, trim                                                                                                                                                               |
+| `availability`           | enum    | `in_stock`, `in_transit`, `reserved`, `sold`, `unavailable`                                                                                                                                              |
+| `is_available`           | boolean | `true` = not sold, `false` = sold                                                                                                                                                                        |
+| `condition`              | enum    | `new`, `used`                                                                                                                                                                                            |
+| `make`                   | string  | Exact make, upper or lower case                                                                                                                                                                          |
+| `min_days`, `max_days`   | number  | Days in stock                                                                                                                                                                                            |
+| `min_price`, `max_price` | number  | Advertised price                                                                                                                                                                                         |
+| `min_km`, `max_km`       | number  | Odometer                                                                                                                                                                                                 |
+| `sort`                   | enum    | `days_in_stock`, `advertised_price`, `odometer_km`, `year`, `created_at`, `updated_at`; put `-` in front for descending. Default: newest first. Vehicles without an odometer come last for `odometer_km` |
+| `page`, `limit`          | number  | Default 1 and 20                                                                                                                                                                                         |
 
 **Response:** paginated list of vehicle rows
 
@@ -1395,6 +1574,7 @@ The numbers above the inventory list. No query and no payload.
       "name": "John Smith",
       "status_code": "not_contacted",
       "journey_stage": "created",
+      "journey_label": "Created",
       "owner": null,
       "last_activity_at": null
     }
@@ -1412,16 +1592,16 @@ The numbers above the inventory list. No query and no payload.
   "features": ["ABS", "Sunroof"],
   "spec": {
     "vehicle_type": "Used",
-    "body": "sedan",
+    "body_style": "sedan",
     "doors": 4,
     "displacement": 2,
     "cylinders": 4,
-    "passengers": 5,
-    "fuel": "gasoline",
+    "seats": 5,
+    "fuel_type": "gasoline",
     "engine": "2.0L I4",
     "transmission": "automatic",
     "drivetrain": "fwd",
-    "interior": "Black",
+    "interior_colour": "Black",
     "location": "Main Store"
   },
   "pricing": {
@@ -1506,6 +1686,10 @@ Nothing is saved to the CRM. The file is kept for 24 hours.
 | `leads`     | `full_name`, `first_name`, `last_name`, `phone`, `email`, `source`, `purchase_type`, `vehicle`, `notes`                                                                                                                                                                                                                                                                                        |
 | `customers` | `full_name`, `first_name`, `last_name`, `phone`, `email`                                                                                                                                                                                                                                                                                                                                       |
 | `inventory` | `stock_number`, `vin`, `year`, `make`, `model`, `trim`, `model_trim`, `exterior_colour`, `condition`, `odometer_km`, `advertised_price`, `availability`, `location`, `interior_colour`, `body_style`, `seats`, `transmission`, `drivetrain`, `fuel_type`, `engine`, `doors`, `displacement`, `odometer_unit`, `stock_date`, `sub_status`, `special_price`, `photos`, `description`, `features` |
+
+In a leads file, `source` is matched with the list of the dealership, then with common names such as Facebook or Google Ads; an empty or unknown one becomes `website`. `purchase_type` is matched with `cash`, `finance` and `undecided`; an empty or unknown one is saved as null.
+
+**Repeated rows:** a vehicle is the same by stock number or VIN, a person by phone or email. In one file only the last row counts; the others get `result: "skip"` with the message "Same as row 5; only the last one is used". A row that matches a saved record updates it with the latest values and never makes a second one; empty cells keep what is saved.
 
 **Response:** same as 13.1
 
@@ -1667,6 +1851,8 @@ Signs the member out at once.
 ```json
 { "moved": 7 }
 ```
+
+The new person takes the place of the old one in the team of every open lead, also where the old one was not the main person.
 
 ---
 
@@ -2134,11 +2320,15 @@ Send only what changes, at least one field. With `row_version`, a record someone
 
 Book a test drive, or record one that happened. Every visit is its own drive.
 
+A booked drive needs a visit, so it joins the open appointment of its day. When there is none, an appointment is booked with it (type `test_drive`, purpose `Test Drive`) and a call to confirm it. No appointment is made when the customer is in the showroom and the drive is today, or for a drive that is recorded as in progress or completed. Booking an appointment never makes a test drive.
+
 **Payload**
 
 ```json
-{ "appointment_id": "77b2c3d4-6f70-4182-8d34-819200000007" }
+{ "scheduled_at": "2026-12-30T15:00:00Z" }
 ```
+
+- `appointment_id` left out: the rule above. An id: the drive joins that appointment. `null`: a drive without an appointment.
 
 | Field            | Values                                                       | Required | Rules                               |
 | ---------------- | ------------------------------------------------------------ | -------- | ----------------------------------- |
@@ -2152,13 +2342,15 @@ Book a test drive, or record one that happened. Every visit is its own drive.
 
 **Response:** the list of 19.1
 
-**Errors:** 400 Choose the date and time of the test drive
+**Errors:** 400 Choose the date and time of the test drive; 409 This lead is closed; reopen it first (sold, acquired, bought elsewhere or junk)
 
 ### 19.5 Update a test drive
 
 `PATCH /test-drives/:id` · Permission `leads.update` · 200
 
 Start, complete, cancel or move a drive; completed needs its start and end.
+
+The appointment that was booked with the drive follows it: it moves to the new time, and it is cancelled or a no-show when the drive is. It stays when another booked drive uses it. An appointment the user booked always stays.
 
 **Payload**
 
@@ -2667,9 +2859,9 @@ Requests the customer sent, the latest first, each with its own source.
     "lead_id": "88b2c3d4-6f70-4182-8d34-819200000018",
     "store_id": "99b2c3d4-6f70-4182-8d34-819200000019",
     "received_at": "2026-12-28T12:22:00.000Z",
-    "source": "website",
+    "source_id": "website",
     "external_id": null,
-    "campaign": null,
+    "campaign_id": null,
     "vehicle_interest_id": null,
     "inquiry_type": null,
     "message": null,
@@ -2686,13 +2878,13 @@ Requests the customer sent, the latest first, each with its own source.
 
 `POST /leads/:id/inquiries` · Permission `leads.update` · 201
 
-Add an inquiry; the same store, source and external_id returns the one already saved.
+Add an inquiry; the same store, source_id and external_id returns the one already saved.
 
 **Payload**
 
 ```json
 {
-  "source": "autotrader",
+  "source_id": "autotrader",
   "external_id": "EXT-1001",
   "message": "price?",
   "inquiry_type": "price",
@@ -2701,18 +2893,20 @@ Add an inquiry; the same store, source and external_id returns the one already s
 }
 ```
 
-| Field                 | Values                                                                                                    | Required | Rules                               |
-| --------------------- | --------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------- |
-| `received_at`         | date and time                                                                                             | No       |                                     |
-| `source`              | `meta_ads`, `website`, `google_ads`, `walk_in`, `phone_up`, `referral`, `autotrader`, `cargurus`, `other` | Yes      |                                     |
-| `external_id`         | string                                                                                                    | No       | can be null; up to 128 characters   |
-| `campaign`            | string                                                                                                    | No       | can be null; up to 120 characters   |
-| `vehicle_interest_id` | uuid                                                                                                      | No       | can be null                         |
-| `inquiry_type`        | `availability`, `price`, `finance`, `trade`, `only_sell`, `test_drive`, `general`                         | No       | can be null                         |
-| `message`             | string                                                                                                    | No       | can be null; up to 10000 characters |
-| `communication_id`    | uuid                                                                                                      | No       | can be null                         |
+| Field                 | Values        | Required | Rules                                      |
+| --------------------- | ------------- | -------- | ------------------------------------------ |
+| `received_at`         | date and time | No       |                                            |
+| `source_id`           | string        | Yes      | A `lead_source` code of 9.7                |
+| `external_id`         | string        | No       | can be null; up to 128 characters          |
+| `campaign_id`         | string        | No       | A `campaign` code of 9.7; can be null      |
+| `vehicle_interest_id` | uuid          | No       | can be null                                |
+| `inquiry_type`        | string        | No       | can be null; an `inquiry_type` code of 9.7 |
+| `message`             | string        | No       | can be null; up to 10000 characters        |
+| `communication_id`    | uuid          | No       | can be null                                |
 
 **Response:** the list of 23.1
+
+**Errors:** 400 when `source_id`, `campaign_id` or `inquiry_type` is not in the lists of 9.7
 
 ### 23.3 List preferred vehicles
 
@@ -2735,15 +2929,15 @@ Add a preferred vehicle; a model needs its make.
 **Payload**
 
 ```json
-{ "make": "Honda", "model": "Civic", "model_year": 2022, "body_style": "sedan" }
+{ "make_id": "honda", "model_id": "civic", "model_year": 2022, "body_style": "sedan" }
 ```
 
-| Field        | Values                                                                                | Required | Rules                             |
-| ------------ | ------------------------------------------------------------------------------------- | -------- | --------------------------------- |
-| `model_year` | integer                                                                               | No       | can be null; 1900 to 2100         |
-| `make`       | string                                                                                | No       | can be null; up to 120 characters |
-| `model`      | string                                                                                | No       | can be null; up to 120 characters |
-| `body_style` | `sedan`, `coupe`, `hatchback`, `suv`, `truck`, `van`, `wagon`, `convertible`, `other` | No       | can be null                       |
+| Field        | Values                                                                                | Required | Rules                                      |
+| ------------ | ------------------------------------------------------------------------------------- | -------- | ------------------------------------------ |
+| `model_year` | integer                                                                               | No       | can be null; 1900 to 2100                  |
+| `make_id`    | string                                                                                | No       | A `vehicle_make` code of 9.7; can be null  |
+| `model_id`   | string                                                                                | No       | A `vehicle_model` code of 9.7; can be null |
+| `body_style` | `sedan`, `coupe`, `hatchback`, `suv`, `truck`, `van`, `wagon`, `convertible`, `other` | No       | can be null                                |
 
 **Response** (a list)
 
@@ -2753,8 +2947,8 @@ Add a preferred vehicle; a model needs its make.
     "id": "22b2c3d4-6f70-4182-8d34-819200000022",
     "lead_id": "44b2c3d4-6f70-4182-8d34-819200000004",
     "model_year": 2022,
-    "make": "Honda",
-    "model": "Civic",
+    "make_id": "honda",
+    "model_id": "civic",
     "body_style": "sedan",
     "row_version": 1,
     "created_at": "2026-12-28T12:22:00.000Z"
@@ -2814,14 +3008,14 @@ Request a document from the customer.
 { "document_type": "job_letter", "due_on": "2027-01-05" }
 ```
 
-| Field           | Values                                                                                                                                            | Required | Rules       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------- |
-| `document_type` | `drivers_license`, `insurance`, `proof_of_income`, `trade_payoff`, `job_letter`, `bank_statement`, `credit_consent`, `identity_document`, `other` | Yes      |             |
-| `due_on`        | date                                                                                                                                              | No       | can be null |
+| Field           | Values | Required | Rules                         |
+| --------------- | ------ | -------- | ----------------------------- |
+| `document_type` | string | Yes      | A `document_type` code of 9.7 |
+| `due_on`        | date   | No       | can be null                   |
 
 **Response:** the object of 23.7
 
-**Errors:** 409 This document was already requested
+**Errors:** 409 This document was already requested; 400 when the document is not in the list of 9.7
 
 ### 23.9 Update a requested item
 
@@ -3114,9 +3308,6 @@ The credit application of the lead, or null. Without credit.viewSensitive only t
       "permit_expiry": null,
       "permit_remaining_months": null,
       "months_in_country": null,
-      "housing_status": null,
-      "landlord_name": null,
-      "monthly_housing_payment": null,
       "gross_monthly_income": null,
       "pay_frequency": null,
       "other_monthly_income": null,
@@ -3124,7 +3315,12 @@ The credit application of the lead, or null. Without credit.viewSensitive only t
       "total_monthly_income": null,
       "income_comments": null,
       "consent_at": null,
-      "consent_evidence_id": null,
+      "consent_evidence": null,
+      "credit_reports": [],
+      "income_proof": [],
+      "job_letters": [],
+      "bank_statements": [],
+      "other_files": [],
       "equifax_score": null,
       "transunion_score": null,
       "credit_rating": null,
@@ -3147,6 +3343,8 @@ The credit application of the lead, or null. Without credit.viewSensitive only t
   "row_version": 2
 }
 ```
+
+A home in `addresses` has `housing_status`, `landlord_name` and `monthly_housing_payment`. The file lists of an applicant are filled by the category of the file (25.8).
 
 ### 25.2 Start the credit application
 
@@ -3215,6 +3413,7 @@ Add a co-applicant or co-signer.
   "addresses": [
     {
       "address_type": "current_home",
+      "housing_status": "rent",
       "duration_months": 12,
       "place": {
         "street_address": "1 King",
@@ -3243,9 +3442,6 @@ Add a co-applicant or co-signer.
 | `residency_status`         | `citizen`, `permanent_resident`, `work_permit`, `study_permit`, `other`                                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null                         |
 | `permit_expiry`            | date                                                                                                                                                                                                                                                                                                                                                                                                                                                    | No       | can be null                         |
 | `months_in_country`        | integer                                                                                                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null; 0 to 1200              |
-| `housing_status`           | `rent`, `own`, `mortgage`, `live_with_family`, `other`                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null                         |
-| `landlord_name`            | string                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null; up to 255 characters   |
-| `monthly_housing_payment`  | number                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null; 0 to 99999999          |
 | `gross_monthly_income`     | number                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null; 0 to 99999999          |
 | `pay_frequency`            | `weekly`, `bi_weekly`, `semi_monthly`, `monthly`, `annual`, `irregular`                                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null                         |
 | `other_monthly_income`     | number                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null; 0 to 99999999          |
@@ -3253,7 +3449,7 @@ Add a co-applicant or co-signer.
 | `income_verification`      | `unverified`, `pending`, `verified`, `unable_to_verify`                                                                                                                                                                                                                                                                                                                                                                                                 | No       |                                     |
 | `income_comments`          | string                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null; up to 10000 characters |
 | `consent_status`           | `not_requested`, `requested`, `granted`, `declined`, `revoked`                                                                                                                                                                                                                                                                                                                                                                                          | No       |                                     |
-| `consent_evidence_id`      | uuid                                                                                                                                                                                                                                                                                                                                                                                                                                                    | No       | can be null                         |
+| `consent_evidence`         | uuid                                                                                                                                                                                                                                                                                                                                                                                                                                                    | No       | can be null                         |
 | `equifax_score`            | integer                                                                                                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null; 0 to 900               |
 | `transunion_score`         | integer                                                                                                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null; 0 to 900               |
 | `credit_rating`            | `excellent`, `good`, `fair`, `poor`, `unrated`                                                                                                                                                                                                                                                                                                                                                                                                          | No       | can be null                         |
@@ -3267,6 +3463,8 @@ Add a co-applicant or co-signer.
 **Response:** the object of 25.1
 
 **Errors:** 400 Choose a province or territory
+
+Each home in `addresses` also takes `housing_status` (`rent`, `own`, `mortgage`, `live_with_family`, `other`; required for `current_home`: 400 Choose the residence status of the current home), `landlord_name` and `monthly_housing_payment`.
 
 ### 25.5 Update an applicant
 
@@ -3296,9 +3494,6 @@ Change an applicant. addresses and employment replace the whole list.
 | `residency_status`         | `citizen`, `permanent_resident`, `work_permit`, `study_permit`, `other`                                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null                         |
 | `permit_expiry`            | date                                                                                                                                                                                                                                                                                                                                                                                                                                                    | No       | can be null                         |
 | `months_in_country`        | integer                                                                                                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null; 0 to 1200              |
-| `housing_status`           | `rent`, `own`, `mortgage`, `live_with_family`, `other`                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null                         |
-| `landlord_name`            | string                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null; up to 255 characters   |
-| `monthly_housing_payment`  | number                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null; 0 to 99999999          |
 | `gross_monthly_income`     | number                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null; 0 to 99999999          |
 | `pay_frequency`            | `weekly`, `bi_weekly`, `semi_monthly`, `monthly`, `annual`, `irregular`                                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null                         |
 | `other_monthly_income`     | number                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null; 0 to 99999999          |
@@ -3306,7 +3501,7 @@ Change an applicant. addresses and employment replace the whole list.
 | `income_verification`      | `unverified`, `pending`, `verified`, `unable_to_verify`                                                                                                                                                                                                                                                                                                                                                                                                 | No       |                                     |
 | `income_comments`          | string                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No       | can be null; up to 10000 characters |
 | `consent_status`           | `not_requested`, `requested`, `granted`, `declined`, `revoked`                                                                                                                                                                                                                                                                                                                                                                                          | No       |                                     |
-| `consent_evidence_id`      | uuid                                                                                                                                                                                                                                                                                                                                                                                                                                                    | No       | can be null                         |
+| `consent_evidence`         | uuid                                                                                                                                                                                                                                                                                                                                                                                                                                                    | No       | can be null                         |
 | `equifax_score`            | integer                                                                                                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null; 0 to 900               |
 | `transunion_score`         | integer                                                                                                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null; 0 to 900               |
 | `credit_rating`            | `excellent`, `good`, `fair`, `poor`, `unrated`                                                                                                                                                                                                                                                                                                                                                                                                          | No       | can be null                         |
@@ -3320,6 +3515,8 @@ Change an applicant. addresses and employment replace the whole list.
 Send only what changes, at least one field.
 
 **Response:** the object of 25.1
+
+Each home in `addresses` also takes `housing_status` (`rent`, `own`, `mortgage`, `live_with_family`, `other`; required for `current_home`: 400 Choose the residence status of the current home), `landlord_name` and `monthly_housing_payment`.
 
 ### 25.6 Remove a co-applicant or co-signer
 
@@ -3478,10 +3675,11 @@ Appraisals of the lead, one per customer vehicle, the oldest first.
   {
     "id": "55b2c3d4-6f70-4182-8d34-819200000025",
     "lead_id": "22b2c3d4-6f70-4182-8d34-819200000032",
+    "customer_id": "00b2c3d4-6f70-4182-8d34-819200000030",
     "reference": "AP-1001",
     "status_code": "accepted",
     "type_code": "trade",
-    "source": "website",
+    "source_id": "website",
     "appraiser_id": "99b2c3d4-6f70-4182-8d34-819200000009",
     "appraisal_date": "2026-12-18",
     "message": null,
@@ -3498,10 +3696,10 @@ Appraisals of the lead, one per customer vehicle, the oldest first.
     "exterior_colour": null,
     "interior_colour": null,
     "key_count": null,
-    "features": [],
+    "feature_ids": [],
     "ownership_document_id": null,
     "inspection_report_id": null,
-    "carfax_url": null,
+    "carfax_report": null,
     "mechanical_condition": null,
     "interior_condition": null,
     "exterior_condition": null,
@@ -3601,44 +3799,44 @@ Add an appraisal; it starts at New Request with you as the appraiser.
 }
 ```
 
-| Field                  | Values                                                                           | Required | Rules                               |
-| ---------------------- | -------------------------------------------------------------------------------- | -------- | ----------------------------------- |
-| `type_code`            | `trade`, `only_sell`                                                             | No       | can be null                         |
-| `source`               | string                                                                           | No       | can be null; up to 64 characters    |
-| `appraiser_id`         | uuid                                                                             | No       | can be null                         |
-| `appraisal_date`       | date                                                                             | No       | can be null                         |
-| `message`              | string                                                                           | No       | can be null; up to 10000 characters |
-| `vin`                  | string                                                                           | No       | can be null; up to 20 characters    |
-| `year`                 | integer                                                                          | No       | can be null; 1900 to 2100           |
-| `make`                 | string                                                                           | No       | can be null; up to 255 characters   |
-| `model`                | string                                                                           | No       | can be null; up to 255 characters   |
-| `trim`                 | string                                                                           | No       | can be null; up to 255 characters   |
-| `odometer_km`          | integer                                                                          | No       | can be null; 0 to 9999999           |
-| `transmission`         | `automatic`, `manual`, `cvt`, `dual_clutch`, `single_speed`, `other`, `unknown`  | No       | can be null                         |
-| `drivetrain`           | `fwd`, `rwd`, `awd`, `4wd`, `other`, `unknown`                                   | No       | can be null                         |
-| `fuel_type`            | `gasoline`, `diesel`, `hybrid`, `plug_in_hybrid`, `electric`, `other`, `unknown` | No       | can be null                         |
-| `seats`                | integer                                                                          | No       | can be null; 1 to 100               |
-| `exterior_colour`      | string                                                                           | No       | can be null; up to 255 characters   |
-| `interior_colour`      | string                                                                           | No       | can be null; up to 255 characters   |
-| `key_count`            | integer                                                                          | No       | can be null; 0 to 50                |
-| `features`             | list of string                                                                   | No       | up to 50                            |
-| `carfax_url`           | URL                                                                              | No       | can be null; up to 500 characters   |
-| `mechanical_condition` | `excellent`, `good`, `fair`, `poor`, `uninspected`                               | No       | can be null                         |
-| `interior_condition`   | `excellent`, `good`, `fair`, `poor`, `uninspected`                               | No       | can be null                         |
-| `exterior_condition`   | `excellent`, `good`, `fair`, `poor`, `uninspected`                               | No       | can be null                         |
-| `tire_condition`       | string                                                                           | No       | can be null; up to 10000 characters |
-| `brake_condition`      | string                                                                           | No       | can be null; up to 10000 characters |
-| `warning_lights`       | string                                                                           | No       | can be null; up to 10000 characters |
-| `painted_repaired`     | string                                                                           | No       | can be null; up to 10000 characters |
-| `accident_history`     | `unknown`, `none_reported`, `reported`, `multiple_reported`                      | No       | can be null                         |
-| `recon_items`          | string                                                                           | No       | can be null; up to 10000 characters |
-| `expected_price`       | number                                                                           | No       | can be null; 0 to 99999999          |
-| `market_low`           | number                                                                           | No       | can be null; 0 to 99999999          |
-| `market_high`          | number                                                                           | No       | can be null; 0 to 99999999          |
-| `wholesale_value`      | number                                                                           | No       | can be null; 0 to 99999999          |
-| `retail_potential`     | number                                                                           | No       | can be null; 0 to 99999999          |
-| `recon_estimate`       | number                                                                           | No       | can be null; 0 to 99999999          |
-| `approved_value`       | number                                                                           | No       | can be null; 0 to 99999999          |
+| Field                  | Values                                                                           | Required | Rules                                    |
+| ---------------------- | -------------------------------------------------------------------------------- | -------- | ---------------------------------------- |
+| `type_code`            | `trade`, `only_sell`                                                             | No       | can be null                              |
+| `source_id`            | string                                                                           | No       | A `lead_source` code of 9.7; can be null |
+| `appraiser_id`         | uuid                                                                             | No       | can be null                              |
+| `appraisal_date`       | date                                                                             | No       | can be null                              |
+| `message`              | string                                                                           | No       | can be null; up to 10000 characters      |
+| `vin`                  | string                                                                           | No       | can be null; up to 20 characters         |
+| `year`                 | integer                                                                          | No       | can be null; 1900 to 2100                |
+| `make`                 | string                                                                           | No       | can be null; up to 255 characters        |
+| `model`                | string                                                                           | No       | can be null; up to 255 characters        |
+| `trim`                 | string                                                                           | No       | can be null; up to 255 characters        |
+| `odometer_km`          | integer                                                                          | No       | can be null; 0 to 9999999                |
+| `transmission`         | `automatic`, `manual`, `cvt`, `dual_clutch`, `single_speed`, `other`, `unknown`  | No       | can be null                              |
+| `drivetrain`           | `fwd`, `rwd`, `awd`, `4wd`, `other`, `unknown`                                   | No       | can be null                              |
+| `fuel_type`            | `gasoline`, `diesel`, `hybrid`, `plug_in_hybrid`, `electric`, `other`, `unknown` | No       | can be null                              |
+| `seats`                | integer                                                                          | No       | can be null; 1 to 100                    |
+| `exterior_colour`      | string                                                                           | No       | can be null; up to 255 characters        |
+| `interior_colour`      | string                                                                           | No       | can be null; up to 255 characters        |
+| `key_count`            | integer                                                                          | No       | can be null; 0 to 50                     |
+| `feature_ids`          | list of string                                                                   | No       | `vehicle_feature` codes of 9.7, up to 50 |
+| `carfax_report`        | URL                                                                              | No       | can be null; up to 500 characters        |
+| `mechanical_condition` | `excellent`, `good`, `fair`, `poor`, `uninspected`                               | No       | can be null                              |
+| `interior_condition`   | `excellent`, `good`, `fair`, `poor`, `uninspected`                               | No       | can be null                              |
+| `exterior_condition`   | `excellent`, `good`, `fair`, `poor`, `uninspected`                               | No       | can be null                              |
+| `tire_condition`       | string                                                                           | No       | can be null; up to 10000 characters      |
+| `brake_condition`      | string                                                                           | No       | can be null; up to 10000 characters      |
+| `warning_lights`       | string                                                                           | No       | can be null; up to 10000 characters      |
+| `painted_repaired`     | string                                                                           | No       | can be null; up to 10000 characters      |
+| `accident_history`     | `unknown`, `none_reported`, `reported`, `multiple_reported`                      | No       | can be null                              |
+| `recon_items`          | string                                                                           | No       | can be null; up to 10000 characters      |
+| `expected_price`       | number                                                                           | No       | can be null; 0 to 99999999               |
+| `market_low`           | number                                                                           | No       | can be null; 0 to 99999999               |
+| `market_high`          | number                                                                           | No       | can be null; 0 to 99999999               |
+| `wholesale_value`      | number                                                                           | No       | can be null; 0 to 99999999               |
+| `retail_potential`     | number                                                                           | No       | can be null; 0 to 99999999               |
+| `recon_estimate`       | number                                                                           | No       | can be null; 0 to 99999999               |
+| `approved_value`       | number                                                                           | No       | can be null; 0 to 99999999               |
 
 **Response**
 
@@ -3649,7 +3847,7 @@ Add an appraisal; it starts at New Request with you as the appraiser.
   "reference": "AP-1003",
   "status_code": "new_request",
   "type_code": "trade",
-  "source": "website",
+  "source_id": "website",
   "appraiser_id": "99b2c3d4-6f70-4182-8d34-819200000009",
   "appraisal_date": null,
   "message": null,
@@ -3666,10 +3864,10 @@ Add an appraisal; it starts at New Request with you as the appraiser.
   "exterior_colour": null,
   "interior_colour": null,
   "key_count": null,
-  "features": [],
+  "feature_ids": [],
   "ownership_document_id": null,
   "inspection_report_id": null,
-  "carfax_url": null,
+  "carfax_report": null,
   "mechanical_condition": null,
   "interior_condition": null,
   "exterior_condition": null,
@@ -3732,47 +3930,47 @@ Change an appraisal; liens replaces the list, a row with its id is kept.
 }
 ```
 
-| Field                  | Values                                                                                                                                                                                                                                                                                                                                                              | Required | Rules                               |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------- |
-| `type_code`            | `trade`, `only_sell`                                                                                                                                                                                                                                                                                                                                                | No       | can be null                         |
-| `source`               | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 64 characters    |
-| `appraiser_id`         | uuid                                                                                                                                                                                                                                                                                                                                                                | No       | can be null                         |
-| `appraisal_date`       | date                                                                                                                                                                                                                                                                                                                                                                | No       | can be null                         |
-| `message`              | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters |
-| `vin`                  | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 20 characters    |
-| `year`                 | integer                                                                                                                                                                                                                                                                                                                                                             | No       | can be null; 1900 to 2100           |
-| `make`                 | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 255 characters   |
-| `model`                | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 255 characters   |
-| `trim`                 | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 255 characters   |
-| `odometer_km`          | integer                                                                                                                                                                                                                                                                                                                                                             | No       | can be null; 0 to 9999999           |
-| `transmission`         | `automatic`, `manual`, `cvt`, `dual_clutch`, `single_speed`, `other`, `unknown`                                                                                                                                                                                                                                                                                     | No       | can be null                         |
-| `drivetrain`           | `fwd`, `rwd`, `awd`, `4wd`, `other`, `unknown`                                                                                                                                                                                                                                                                                                                      | No       | can be null                         |
-| `fuel_type`            | `gasoline`, `diesel`, `hybrid`, `plug_in_hybrid`, `electric`, `other`, `unknown`                                                                                                                                                                                                                                                                                    | No       | can be null                         |
-| `seats`                | integer                                                                                                                                                                                                                                                                                                                                                             | No       | can be null; 1 to 100               |
-| `exterior_colour`      | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 255 characters   |
-| `interior_colour`      | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 255 characters   |
-| `key_count`            | integer                                                                                                                                                                                                                                                                                                                                                             | No       | can be null; 0 to 50                |
-| `features`             | list of string                                                                                                                                                                                                                                                                                                                                                      | No       | up to 50                            |
-| `carfax_url`           | URL                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null; up to 500 characters   |
-| `mechanical_condition` | `excellent`, `good`, `fair`, `poor`, `uninspected`                                                                                                                                                                                                                                                                                                                  | No       | can be null                         |
-| `interior_condition`   | `excellent`, `good`, `fair`, `poor`, `uninspected`                                                                                                                                                                                                                                                                                                                  | No       | can be null                         |
-| `exterior_condition`   | `excellent`, `good`, `fair`, `poor`, `uninspected`                                                                                                                                                                                                                                                                                                                  | No       | can be null                         |
-| `tire_condition`       | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters |
-| `brake_condition`      | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters |
-| `warning_lights`       | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters |
-| `painted_repaired`     | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters |
-| `accident_history`     | `unknown`, `none_reported`, `reported`, `multiple_reported`                                                                                                                                                                                                                                                                                                         | No       | can be null                         |
-| `recon_items`          | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters |
-| `expected_price`       | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999          |
-| `market_low`           | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999          |
-| `market_high`          | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999          |
-| `wholesale_value`      | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999          |
-| `retail_potential`     | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999          |
-| `recon_estimate`       | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999          |
-| `approved_value`       | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999          |
-| `status_code`          | `new_request`, `contacted`, `appraised`, `offer_given`, `negotiating`, `accepted`, `lost_price_low`, `lost_sold_elsewhere`, `no_response`                                                                                                                                                                                                                           | No       | can be null                         |
-| `liens`                | list of objects: `id` (optional), `ownership_status` (owned_outright, financed, leased, other, unknown), `registered_owner` (optional), `lender_name` (optional), `loan_balance` (optional), `payoff_amount` (optional), `payoff_valid_until` (optional), `verification_status` (optional) (pending, verified, disputed, no_lien), `payoff_statement_id` (optional) | No       | up to 10                            |
-| `row_version`          | integer                                                                                                                                                                                                                                                                                                                                                             | No       |                                     |
+| Field                  | Values                                                                                                                                                                                                                                                                                                                                                              | Required | Rules                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------- |
+| `type_code`            | `trade`, `only_sell`                                                                                                                                                                                                                                                                                                                                                | No       | can be null                              |
+| `source_id`            | string                                                                                                                                                                                                                                                                                                                                                              | No       | A `lead_source` code of 9.7; can be null |
+| `appraiser_id`         | uuid                                                                                                                                                                                                                                                                                                                                                                | No       | can be null                              |
+| `appraisal_date`       | date                                                                                                                                                                                                                                                                                                                                                                | No       | can be null                              |
+| `message`              | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters      |
+| `vin`                  | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 20 characters         |
+| `year`                 | integer                                                                                                                                                                                                                                                                                                                                                             | No       | can be null; 1900 to 2100                |
+| `make`                 | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 255 characters        |
+| `model`                | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 255 characters        |
+| `trim`                 | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 255 characters        |
+| `odometer_km`          | integer                                                                                                                                                                                                                                                                                                                                                             | No       | can be null; 0 to 9999999                |
+| `transmission`         | `automatic`, `manual`, `cvt`, `dual_clutch`, `single_speed`, `other`, `unknown`                                                                                                                                                                                                                                                                                     | No       | can be null                              |
+| `drivetrain`           | `fwd`, `rwd`, `awd`, `4wd`, `other`, `unknown`                                                                                                                                                                                                                                                                                                                      | No       | can be null                              |
+| `fuel_type`            | `gasoline`, `diesel`, `hybrid`, `plug_in_hybrid`, `electric`, `other`, `unknown`                                                                                                                                                                                                                                                                                    | No       | can be null                              |
+| `seats`                | integer                                                                                                                                                                                                                                                                                                                                                             | No       | can be null; 1 to 100                    |
+| `exterior_colour`      | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 255 characters        |
+| `interior_colour`      | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 255 characters        |
+| `key_count`            | integer                                                                                                                                                                                                                                                                                                                                                             | No       | can be null; 0 to 50                     |
+| `feature_ids`          | list of string                                                                                                                                                                                                                                                                                                                                                      | No       | `vehicle_feature` codes of 9.7, up to 50 |
+| `carfax_report`        | URL                                                                                                                                                                                                                                                                                                                                                                 | No       | can be null; up to 500 characters        |
+| `mechanical_condition` | `excellent`, `good`, `fair`, `poor`, `uninspected`                                                                                                                                                                                                                                                                                                                  | No       | can be null                              |
+| `interior_condition`   | `excellent`, `good`, `fair`, `poor`, `uninspected`                                                                                                                                                                                                                                                                                                                  | No       | can be null                              |
+| `exterior_condition`   | `excellent`, `good`, `fair`, `poor`, `uninspected`                                                                                                                                                                                                                                                                                                                  | No       | can be null                              |
+| `tire_condition`       | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters      |
+| `brake_condition`      | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters      |
+| `warning_lights`       | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters      |
+| `painted_repaired`     | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters      |
+| `accident_history`     | `unknown`, `none_reported`, `reported`, `multiple_reported`                                                                                                                                                                                                                                                                                                         | No       | can be null                              |
+| `recon_items`          | string                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; up to 10000 characters      |
+| `expected_price`       | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999               |
+| `market_low`           | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999               |
+| `market_high`          | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999               |
+| `wholesale_value`      | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999               |
+| `retail_potential`     | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999               |
+| `recon_estimate`       | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999               |
+| `approved_value`       | number                                                                                                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 99999999               |
+| `status_code`          | `new_request`, `contacted`, `appraised`, `offer_given`, `negotiating`, `accepted`, `lost_price_low`, `lost_sold_elsewhere`, `no_response`                                                                                                                                                                                                                           | No       | can be null                              |
+| `liens`                | list of objects: `id` (optional), `ownership_status` (owned_outright, financed, leased, other, unknown), `registered_owner` (optional), `lender_name` (optional), `loan_balance` (optional), `payoff_amount` (optional), `payoff_valid_until` (optional), `verification_status` (optional) (pending, verified, disputed, no_lien), `payoff_statement_id` (optional) | No       | up to 10                                 |
+| `row_version`          | integer                                                                                                                                                                                                                                                                                                                                                             | No       |                                          |
 
 Send only what changes, at least one field. With `row_version`, a record someone else changed in between is refused with 409.
 
@@ -3936,6 +4134,7 @@ Quotes of one vehicle of interest: every version, the newest first.
         "id": "11b2c3d4-6f70-4182-8d34-819200000041",
         "charge_type": "product",
         "category": "gap",
+        "product_id": null,
         "label": "GAP",
         "is_selected": true,
         "amount": 2000,
@@ -3946,6 +4145,7 @@ Quotes of one vehicle of interest: every version, the newest first.
       {
         "id": "99b2c3d4-6f70-4182-8d34-819200000039",
         "lender_id": null,
+        "calculation_profile_id": "standard",
         "terms_source": "estimate",
         "rate_percent": 6.99,
         "term_months": 72,
@@ -3971,6 +4171,7 @@ Quotes of one vehicle of interest: every version, the newest first.
     "amount_financed": 18700,
     "balance_due": 4000,
     "worksheet_number": "WS-1001",
+    "latest_version_id": "22b2c3d4-6f70-4182-8d34-819200000002",
     "vehicle_interest_id": "11b2c3d4-6f70-4182-8d34-819200000001",
     "deal_id": "D1",
     "total": 18700,
@@ -3995,18 +4196,18 @@ Start a worksheet with version 1; price, purchase type and credit come from the 
 {}
 ```
 
-| Field             | Values                                                                                                                                                                                                                                                                               | Required | Rules                |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------------------- |
-| `purchase_type`   | `cash`, `finance`                                                                                                                                                                                                                                                                    | No       |                      |
-| `selling_price`   | number                                                                                                                                                                                                                                                                               | No       | 0 to 99999999        |
-| `appraisal_id`    | uuid                                                                                                                                                                                                                                                                                 | No       | can be null          |
-| `tax_profile_id`  | uuid                                                                                                                                                                                                                                                                                 | No       | can be null          |
-| `licensing`       | number                                                                                                                                                                                                                                                                               | No       | 0 to 99999999        |
-| `down_payment`    | number                                                                                                                                                                                                                                                                               | No       | 0 to 99999999        |
-| `expires_on`      | date                                                                                                                                                                                                                                                                                 | No       | can be null          |
-| `lines`           | list of objects: `charge_type` (product, other_fees), `category` (optional) (basic_safety, essential_package, extended_warranty, gap, anti_theft, rust_protection, tire_protection), `label`, `is_selected` (optional), `amount` (optional), `tax_code` (optional) (taxable, exempt) | No       | up to 50             |
-| `options`         | list of objects: `lender_id` (optional), `terms_source` (optional) (estimate, lender_decision), `rate_percent`, `term_months`, `frequency` (weekly, bi_weekly, semi_monthly, monthly)                                                                                                | No       | up to 10             |
-| `selected_option` | integer                                                                                                                                                                                                                                                                              | No       | can be null; 0 to 10 |
+| Field             | Values                                                                                                                                                                                                                                                                                                                                  | Required | Rules                |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------- |
+| `purchase_type`   | `cash`, `finance`                                                                                                                                                                                                                                                                                                                       | No       |                      |
+| `selling_price`   | number                                                                                                                                                                                                                                                                                                                                  | No       | 0 to 99999999        |
+| `appraisal_id`    | uuid                                                                                                                                                                                                                                                                                                                                    | No       | can be null          |
+| `tax_profile_id`  | uuid                                                                                                                                                                                                                                                                                                                                    | No       | can be null          |
+| `licensing`       | number                                                                                                                                                                                                                                                                                                                                  | No       | 0 to 99999999        |
+| `down_payment`    | number                                                                                                                                                                                                                                                                                                                                  | No       | 0 to 99999999        |
+| `expires_on`      | date                                                                                                                                                                                                                                                                                                                                    | No       | can be null          |
+| `lines`           | list of objects: `charge_type` (product, other_fees), `category` (optional) (basic_safety, essential_package, extended_warranty, gap, anti_theft, rust_protection, tire_protection), `product_id` (optional) (a `product` code of 9.7), `label`, `is_selected` (optional), `amount` (optional), `tax_code` (optional) (taxable, exempt) | No       | up to 50             |
+| `options`         | list of objects: `lender_id` (optional), `calculation_profile_id` (optional; `standard`), `terms_source` (optional) (estimate, lender_decision), `rate_percent`, `term_months`, `frequency` (weekly, bi_weekly, semi_monthly, monthly)                                                                                                  | No       | up to 10             |
+| `selected_option` | integer                                                                                                                                                                                                                                                                                                                                 | No       | can be null; 0 to 10 |
 
 **Response:** the list of 27.1
 
@@ -4073,6 +4274,7 @@ Change a draft. lines and options replace the list; the totals are worked out ag
     {
       "charge_type": "product",
       "category": "gap",
+      "product_id": null,
       "label": "GAP",
       "is_selected": true,
       "amount": 2000,
@@ -4123,6 +4325,7 @@ Fields as in 27.2. Also `row_version` (optional).
       "id": "44b2c3d4-6f70-4182-8d34-819200000044",
       "charge_type": "product",
       "category": "gap",
+      "product_id": null,
       "label": "GAP",
       "is_selected": true,
       "amount": 2000,
@@ -4133,6 +4336,7 @@ Fields as in 27.2. Also `row_version` (optional).
     {
       "id": "33b2c3d4-6f70-4182-8d34-819200000043",
       "lender_id": null,
+      "calculation_profile_id": "standard",
       "terms_source": "estimate",
       "rate_percent": 6.99,
       "term_months": 72,
@@ -4158,6 +4362,7 @@ Fields as in 27.2. Also `row_version` (optional).
   "amount_financed": 19700,
   "balance_due": 4000,
   "worksheet_number": "WS-1001",
+  "latest_version_id": "22b2c3d4-6f70-4182-8d34-819200000002",
   "vehicle_interest_id": "11b2c3d4-6f70-4182-8d34-819200000001",
   "deal_id": null,
   "total": 19700,
@@ -4404,26 +4609,24 @@ Send only what changes, at least one field. With `row_version`, a record someone
 
 ## 29. Allowed values
 
-| Name                                                    | Values                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lead `status_code`                                      | `not_contacted`, `follow_up_required`, `returning_later`, `attempted_1`, `attempted_2`, `attempted_3`, `attempted_4`, `working`, `junk_lead`, `vehicle_not_available`, `budget_too_low`, `in_finance`, `pre_qualified`, `not_qualified`, `bought_elsewhere`, `sold`, `only_sell`, `acquired`, `appointment_booked`; older ones still accepted: `open`, `nurture`, `lost`, `junk` |
-| Lead `source`                                           | `meta_ads`, `website`, `google_ads`, `walk_in`, `phone_up`, `referral`, `autotrader`, `cargurus`, `other`                                                                                                                                                                                                                                                                        |
-| `purchase_type`                                         | `finance`, `lease`, `cash`, `undecided`                                                                                                                                                                                                                                                                                                                                          |
-| `journey_stage`                                         | `created`, `contacted`, `appointment`, `visit`, `test_drive`, `numbers`, `sold`                                                                                                                                                                                                                                                                                                  |
-| `customer_kind`                                         | `retail`                                                                                                                                                                                                                                                                                                                                                                         |
-| `purchase_timeframe`                                    | `today`, `this_week`, `this_month`, `three_months`, `later`, `undecided`, `browsing`                                                                                                                                                                                                                                                                                             |
-| `next_action.type`                                      | `call`, `message`, `email`, `task`                                                                                                                                                                                                                                                                                                                                               |
-| `document_type`                                         | `drivers_license`, `insurance`, `proof_of_income`, `trade_payoff`                                                                                                                                                                                                                                                                                                                |
-| Document `status`                                       | `received`, `requested`, `missing`                                                                                                                                                                                                                                                                                                                                               |
-| Vehicle `availability`                                  | `in_stock`, `in_transit`, `reserved`, `sold`, `unavailable`                                                                                                                                                                                                                                                                                                                      |
-| File `category`: lead                                   | `drivers_license`, `insurance`, `identity_document`, `other_customer_document`                                                                                                                                                                                                                                                                                                   |
-| File `category`: applicant, credit application          | `proof_of_income`, `job_letter`, `bank_statement`, `credit_consent`, `credit_report`, `other_supporting_document`                                                                                                                                                                                                                                                                |
-| File `category`: vehicle of interest, quote, test drive | `vehicle_photo`, `test_drive_document`, `presented_quote`, `accepted_quote`, `other_vehicle_document`                                                                                                                                                                                                                                                                            |
-| File `category`: appraisal                              | `ownership_document`, `lien_payoff_statement`, `carfax_report`, `inspection_report`, `vehicle_photo`, `damage_photo`, `other_appraisal_document`                                                                                                                                                                                                                                 |
-| File `category`: communication                          | `message_attachment`, `call_recording`                                                                                                                                                                                                                                                                                                                                           |
-| File `category`: receipt                                | `deposit_receipt`, `down_payment_receipt`, `refund_confirmation`                                                                                                                                                                                                                                                                                                                 |
-| Vehicle `condition`                                     | `new`, `used`                                                                                                                                                                                                                                                                                                                                                                    |
-| API key `scopes`                                        | `leads`, `customers`, `inventory`, `deals`                                                                                                                                                                                                                                                                                                                                       |
+| Name                                                                             | Values                                                                                                                                                                                                                                                                                                             |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Lead `status_code`                                                               | `not_contacted`, `follow_up_required`, `returning_later`, `attempted_1`, `attempted_2`, `attempted_3`, `attempted_4`, `working`, `junk_lead`, `vehicle_not_available`, `budget_too_low`, `in_finance`, `pre_qualified`, `not_qualified`, `bought_elsewhere`, `sold`, `only_sell`, `acquired`, `appointment_booked` |
+| Lead `source_id`, `subsource_id`, `campaign_id`, `inquiry_type`, `document_type` | The lists of the dealership, see [9.7](#97-lists-of-the-lead-screens)                                                                                                                                                                                                                                              |
+| Lead `purchase_type`                                                             | `cash`, `finance`, `undecided`, or null                                                                                                                                                                                                                                                                            |
+| `journey_stage`                                                                  | A step of the dealership, see [9.7](#97-lists-of-the-lead-screens). Built in: `created`, `contacted`, `appointment`, `visit`, `test_drive`, `numbers`, `sold`                                                                                                                                                      |
+| `purchase_timeframe`                                                             | `today`, `this_week`, `this_month`, `one_to_three_months`, `later`, `undecided`, or null                                                                                                                                                                                                                           |
+| `next_action.type`                                                               | `call`, `message`, `email`, `task`                                                                                                                                                                                                                                                                                 |
+| Document `status`                                                                | `received`, `requested`, `missing`                                                                                                                                                                                                                                                                                 |
+| Vehicle `availability`                                                           | `in_stock`, `in_transit`, `reserved`, `sold`, `unavailable`                                                                                                                                                                                                                                                        |
+| File `category`: lead                                                            | `drivers_license`, `insurance`, `identity_document`, `other_customer_document`                                                                                                                                                                                                                                     |
+| File `category`: applicant, credit application                                   | `proof_of_income`, `job_letter`, `bank_statement`, `credit_consent`, `credit_report`, `other_supporting_document`                                                                                                                                                                                                  |
+| File `category`: vehicle of interest, quote, test drive                          | `vehicle_photo`, `test_drive_document`, `presented_quote`, `accepted_quote`, `other_vehicle_document`                                                                                                                                                                                                              |
+| File `category`: appraisal                                                       | `ownership_document`, `lien_payoff_statement`, `carfax_report`, `inspection_report`, `vehicle_photo`, `damage_photo`, `other_appraisal_document`                                                                                                                                                                   |
+| File `category`: communication                                                   | `message_attachment`, `call_recording`                                                                                                                                                                                                                                                                             |
+| File `category`: receipt                                                         | `deposit_receipt`, `down_payment_receipt`, `refund_confirmation`                                                                                                                                                                                                                                                   |
+| Vehicle `condition`                                                              | `new`, `used`                                                                                                                                                                                                                                                                                                      |
+| API key `scopes`                                                                 | `leads`, `customers`, `inventory`, `deals`                                                                                                                                                                                                                                                                         |
 
 **Permissions a dealership role can have**
 

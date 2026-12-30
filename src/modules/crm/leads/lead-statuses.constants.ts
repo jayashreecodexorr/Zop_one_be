@@ -23,25 +23,7 @@ const LEAD_STATUS_LABELS: Readonly<Record<(typeof LEAD_STATUSES)[number], string
   only_sell: 'Only Sell',
   acquired: 'Acquired',
   appointment_booked: 'Appointment Booked',
-  open: 'Open',
-  nurture: 'Nurture',
-  lost: 'Lost',
-  junk: 'Junk',
 };
-/**
- * The statuses offered in dropdowns: five to work a lead with, and the three that close it. The
- * others stay valid for leads that already have them; add one here to offer it again.
- */
-const ACTIVE_LEAD_STATUSES: readonly string[] = [
-  'not_contacted',
-  'follow_up_required',
-  'returning_later',
-  'working',
-  'in_finance',
-  'sold',
-  'lost',
-  'junk',
-];
 
 const OPEN_STATUSES: readonly string[] = OPEN_LEAD_STATUSES;
 
@@ -50,5 +32,4 @@ export const LEAD_STATUS_ITEMS: readonly LeadStatusItem[] = LEAD_STATUSES.map((c
   code,
   label: LEAD_STATUS_LABELS[code],
   isOpen: OPEN_STATUSES.includes(code),
-  isActive: ACTIVE_LEAD_STATUSES.includes(code),
 }));

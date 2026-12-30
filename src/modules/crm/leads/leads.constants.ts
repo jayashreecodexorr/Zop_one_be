@@ -5,24 +5,13 @@ export const LEADS_API = {
   STATUSES: 'statuses',
   SUMMARY: {
     CREATE: 'Create a lead; a customer with the same phone or email is reused',
-    LIST: 'List leads of your locations; junk is hidden unless status_code=junk',
+    LIST: 'List leads of your locations; junk is hidden unless status_code=junk_lead',
     STATS: 'Counts for the leads page and the people who can own a lead',
-    STATUSES: 'Every lead status with its name; is_active marks the ones to offer in a dropdown',
+    STATUSES: 'Every lead status with its name; is_open is false when it closes the lead',
   },
 } as const;
 
-export const LEAD_SOURCES = [
-  'meta_ads',
-  'website',
-  'google_ads',
-  'walk_in',
-  'phone_up',
-  'referral',
-  'autotrader',
-  'cargurus',
-  'other',
-] as const;
-/** The 19 choices of the dictionary in their order, then four of older leads. */
+/** The 19 choices of the dictionary, in its order. */
 export const LEAD_STATUSES = [
   'not_contacted',
   'follow_up_required',
@@ -43,42 +32,23 @@ export const LEAD_STATUSES = [
   'only_sell',
   'acquired',
   'appointment_booked',
-  'open',
-  'nurture',
-  'lost',
-  'junk',
 ] as const;
 /** Hidden from the lists unless the status filter asks for them. */
-export const JUNK_STATUSES = ['junk', 'junk_lead'] as const;
+export const JUNK_STATUS = 'junk_lead';
 /** Nobody reached the customer yet; the first contact makes the lead working. */
-export const NEW_STATUSES: readonly string[] = ['open', 'not_contacted'];
+export const NEW_STATUS = 'not_contacted';
 /** retail, wholesale…; cash or finance is purchase_type. */
 export const LEAD_KINDS = ['retail', 'wholesale', 'only_sell', 'other'] as const;
 export const YES_NO = ['yes', 'no', 'undecided'] as const;
 export const PAYMENT_FREQUENCIES = ['weekly', 'bi_weekly', 'monthly'] as const;
 export const CONVERSATION_STATES = ['open', 'closed'] as const;
-export const LEAD_TYPES = ['finance', 'lease', 'cash', 'undecided'] as const;
-export const JOURNEY_STAGES = [
-  'created',
-  'contacted',
-  'appointment',
-  'visit',
-  'test_drive',
-  'numbers',
-  'sold',
-] as const;
-/** A new lead can start at any stage but sold; selling has its own request. */
-export const START_STAGES = JOURNEY_STAGES.filter((stage) => stage !== 'sold');
-/** Only retail for now; fleet buyers may come back later. */
-export const CUSTOMER_KINDS = ['retail'] as const;
 export const TIMEFRAMES = [
   'today',
   'this_week',
   'this_month',
-  'three_months',
+  'one_to_three_months',
   'later',
   'undecided',
-  'browsing',
 ] as const;
 export const LEAD_TABS = [
   'all',
@@ -95,9 +65,8 @@ export const LEAD_SORTS = ['name', 'owner', 'journey', '-name', '-owner', '-jour
 export const LEAD_LIMITS = {
   VEHICLES_MAX: 10,
   NOTE_MAX: 2000,
-  CAMPAIGN_MAX: 120,
   SOCIAL_ID_MAX: 128,
-  BDC_MAX: 10,
+  BDC_MAX: 20,
   /** Dollars; above any car deal, to stop typing mistakes. */
   AMOUNT_MAX: 10_000_000,
 } as const;

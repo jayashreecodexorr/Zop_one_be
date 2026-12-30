@@ -28,8 +28,12 @@ export class LeadRecordsRepository extends BaseRepository {
     });
   }
 
-  findSameInquiry(storeId: string, source: string, externalId: string): Promise<InquiryRow | null> {
-    return this.db.inquiry.findFirst({ where: { storeId, source, externalId } });
+  findSameInquiry(
+    storeId: string,
+    sourceId: string,
+    externalId: string,
+  ): Promise<InquiryRow | null> {
+    return this.db.inquiry.findFirst({ where: { storeId, sourceId, externalId } });
   }
 
   /** Channels of the linked messages, by communication id. */
@@ -54,7 +58,7 @@ export class LeadRecordsRepository extends BaseRepository {
       const { id } = await tx.inquiry.create({
         data: { ...stamp, ...dto, leadId: lead.id, storeId: lead.storeId },
       });
-      const summary = `Inquiry from ${words(dto.source)}`;
+      const summary = `Inquiry from ${words(dto.sourceId)}`;
       await this.log(tx, lead.id, stamp, 'inquiry', id, 'inquiry_received', summary);
     });
   }

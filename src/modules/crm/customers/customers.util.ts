@@ -8,9 +8,9 @@ import type {
   CustomerLeadRow,
   CustomerRow,
   LeadStatusRow,
+  OptOuts,
   PersonName,
   PreferenceKey,
-  UpdateCustomerDto,
 } from './customers.types';
 
 const OPEN = new Set<LeadStatus>(OPEN_LEAD_STATUSES);
@@ -62,8 +62,8 @@ export const toCustomerLead = ({ vehicles, owner, ...lead }: CustomerLeadRow): C
 
 /** Opt-out flags that differ, as lines of the preference history. */
 export const flagChanges = (
-  row: CustomerRow,
-  dto: UpdateCustomerDto,
+  row: OptOuts,
+  dto: Partial<OptOuts>,
 ): Pick<Prisma.ContactPreferenceCreateManyInput, PreferenceKey>[] =>
   (
     [

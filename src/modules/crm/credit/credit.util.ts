@@ -31,7 +31,7 @@ export const toApplication = (
     decisionNotes: canSeeCredit ? row.decisionNotes : null,
     approvalExpiry: toDay(row.approvalExpiry),
     isApprovalExpired: !!row.approvalExpiry && row.approvalExpiry < today(),
-    applicants: ordered.map((applicant) => toApplicant(applicant, canSeeCredit)),
+    applicants: ordered.map((applicant) => toApplicant(applicant, documents, canSeeCredit)),
     downPaymentRequired: required,
     downPaymentReceived: received,
     downPaymentStatus: downPaymentStatus(required, received),

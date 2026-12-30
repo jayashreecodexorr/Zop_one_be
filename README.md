@@ -120,47 +120,59 @@ other devices.
   is saved once per dealership; `customer_id` picks one directly. The customer, lead, vehicles, trade-in, pinned note
   and first log entry are saved in one transaction. The answer has `is_existing_customer` (true when the customer was
   found again or picked).
-- Required: `first_name` and a phone or an email. Optional: `bdc_agent_id`, `profile` (Retail, budget,
+- Required: `first_name` and a phone or an email. Optional: `owner_id` (null = the creator), `bdc_ids`, `subsource_id`, `campaign_id`, `lead_type`, `profile` (budget,
   payment goal, `max_down_payment`, `purchase_timeframe`; null = not known), `trade_in` (`vehicle`, `trade_value`, `payoff_amount`),
-  `vehicles` (`inventory_vehicle_id` from the inventory of the dealership), `purchase_type` (finance, lease, cash).
+  `vehicles` (`inventory_vehicle_id` from the inventory of the dealership), `purchase_type` (`cash`, `finance`, `undecided`).
 - `store_id` must be one of the user's locations; a user with one location may leave it out.
 - `GET /leads` (tabs, filters, sort, `store_id` in the query), `GET /leads/stats`, `GET /customers`
   and `GET /inventory` show only the locations of the user (all of them for an Owner, General
-  Manager or a super admin's view). Junk leads are hidden unless `status_code=junk`. Lead rows carry `status_code` and `purchase_type`.
+  Manager or a super admin's view). Junk leads are hidden unless `status_code=junk_lead`. Lead rows carry `status_code` and `purchase_type`.
 - `GET /customers`: `filter` (all, open_lead, no_open_lead, new_this_month by created date in `APP_TIME_ZONE`), `sort`
   (last_activity default, name, since), page; rows with `leads_count`, `open_leads_count`, `last_activity_at`, `created_at`,
   and `counts` per filter. `GET /customers/:id`: the customer and their leads in your locations (id, status,
-  journey_stage, source, primary `vehicle`, owner, created_at), newest first; 404 outside your locations.
+  journey_stage (a step code), source_id, primary `vehicle`, owner, created_at), newest first; 404 outside your locations.
 - `GET /inventory` filters: `search`, `availability`, `is_available` (true = in stock or in transit, false = sold), `condition`,
   `make`, `min_days`/`max_days` (days in stock), `min_price`/`max_price`, `min_km`/`max_km` (both ends included; min above
   max is 400), `sort` (`days_in_stock`, `advertised_price`, `odometer_km`, `year`, `created_at`, `updated_at`; `-` = high to low; newest
-  first by default). Rows have `exterior_colour`, `odometer_km`, `advertised_price`, `availability`, `stocked_at`, `days_in_stock` (from the created date), `lead_count`, `created_at`, `updated_at`.
+  first by default; no odometer comes last). Rows have `exterior_colour`, `odometer_km` (null when not sent), `advertised_price`, `availability`, `stocked_at`, `days_in_stock` (from the created date), `lead_count`, `created_at`, `updated_at`.
 - `GET /inventory/:id` (leads.view): the list row + `photos`, `leads` (your locations, newest activity first: id, name,
-  status_code, journey_stage, owner, last_activity_at), `timeline` (added, updated or sold, each lead; newest first) and
+  status_code, journey_stage, journey_label, owner, last_activity_at), `timeline` (added, updated or sold, each lead; newest first) and
   `extra_details` (raw DMS fields). `spec`, `pricing`, `disclosures`, `checks`, `carfax_url` are null until the DMS sends them. 404 when unknown.
 - List extras: tabs `appointments_today` (day in `APP_TIME_ZONE`), `in_showroom`, `be_back`; `follow_up` (overdue,
   no_next_action, missed_appointment); `inventory_vehicle_id`, `status_code`, `purchase_type`. Rows carry `appointment` and `next_action`.
 
+## Lists of the lead screens
+
+- `GET /leads/options` (any logged-in user): every dropdown as `{code, label}`. The dealership owns `lead_source`, `lead_subsource`, `campaign`,
+  `inquiry_type`, `lost_reason`, `junk_reason`, `document_type`, `vehicle_make`, `vehicle_model`, `vehicle_feature` and `product` (table `lead_options`) and `journey_stage` (table
+  `journey_steps`); the others are fixed in code.
+- `lead_subsource`, `campaign` (of a lead source) and `vehicle_model` (of a make) carry `parent_code`; null fits every one.
+- `POST /leads/options` ({kind, label, parent_code?}; leads.create or leads.update) adds an entry. The same name in other case, spaces or
+  punctuation returns the saved one (`is_new: false`); a unique index stops two at once. Journey steps are
+  added in the database (see Journey steps).
+- `source_id`, `subsource_id`, `campaign_id`, `inquiry_type` and `document_type` must be in the list of the dealership (400).
+  A subsource or campaign of another source, or a model of another make, is 400 too.
+
 ## Lead page
 
-- `GET /leads/:id` (leads.view): the lead, customer, owner and BDC agent, vehicles with their inventory row, pinned
+- `GET /leads/:id` (leads.view): the lead, `customer` (contact fields and `row_version`), `next_appointment` (type, end, host), `owner` and `bdc` (people), vehicles with their inventory row, pinned
   note (`pinned_note.body`), profile, trade-in, documents (`requested_items`), `last_contact_at`, engagement and the full log (oldest first, author + time).
 - `PATCH /leads/:id` is every change, in one call; any mix of fields, at least one:
-  - Edit: `store_id`, `source`, `campaign`, `owner_id`, `bdc_agent_id`, `journey_stage`, `purchase_type`, `vehicles`, `profile`,
+  - Edit: `store_id`, `source_id`, `subsource_id`, `campaign_id`, `owner_id`, `bdc_ids` (the whole list), `lead_type`, `purchase_type`, `vehicles`, `profile`,
     `trade_in`, `is_trade_agreed` (customer agrees to the trade value; a changed trade-in needs it again; 409 with no trade-in),
-    `note`, `is_flagged`, `status_code` (open, working, nurture, lost, junk, sold) + `status_reason`.
-  - Mark as Sold: `status: sold`. The lead closes with its primary vehicle (or none); no deal here, the DMS makes it.
+    `note`, `is_flagged`, `status_code` (the 19 codes of `GET /leads/statuses`) + `status_reason`.
+  - Mark as Sold: `status_code: sold`. The lead closes with its primary vehicle (or none); no deal here, the DMS makes it.
     Work fields in the same body: 409. A lost or junk lead is reopened first.
   - Work: `next_action` ({type, title, due_at} or null) + `next_action_done` (a done call/message/email makes the lead
-    contacted); `appointment` ({starts_at, purpose}: book or move; adds the next action "Call to confirm appointment",
+    contacted); `appointment` ({starts_at, appointment_type or purpose, ends_at?, host_id?}: book or move; adds the next action "Call to confirm appointment",
     `for_appointment: true`, due a day before or now, unless `next_action` comes in the same body; confirmed or check-in
     marks it done, cancelled removes it) or `appointment_status` (confirmed, no_show, cancelled),
     not both; `showroom` ({action: check_in} or {action: check_out, had_test_drive, got_numbers, call_back_at});
-    `requested_items` ([{document_type, status}],
+    `requested_items` ([{document_type, status, due_on?}],
     each key once; every `requested` one goes in one email).
   - Answer: the fresh lead + `email_sent` (null when no document was asked). Message `ITEMS_NOT_SENT` when the email failed.
-- `journey_stage` moves forward or back; on a closed lead it is 409 (like work fields). `appointment` (Appt. Set) needs a
-  booked appointment, or `appointment` in the same body (409 otherwise).
+- The journey is ticked by the work, never by hand; see Journey steps. `journey_step` ({code, is_done}) is only for steps the
+  dealership added: 409 for a built-in step or a closed lead, 400 for an unknown code. `last_appointment` is the one changed last.
 - Permission: leads.update, or showroom.manage for a body with only `appointment`, `appointment_status`, `showroom` (403 otherwise).
 - A sold lead never changes (409). A lost or junk lead takes edits; work fields are 409 unless the same body reopens it.
   A lead outside the user's locations is 404.
@@ -168,19 +180,38 @@ other devices.
   with detail). Saves check `updated_at`, so two people changing one lead at once get one 200 and one 409.
 - Not built: credit, quotes, tasks and inquiries counts (0), conversations (`conversation_id` is the lead id), SMS.
 
+## Journey steps
+
+- Table `journey_steps`: one row per step and dealership (`code`, `label`, `position`). A new dealership gets Created, Contacted,
+  Appt., Visit, Test Drive, Numbers, Sold (positions 10 to 70). Lead rows and the detail answer `journey`: every step with
+  its `label`, `state` (`done`, `skipped` = a later one is done, `pending`) and `is_manual`.
+- A built-in step is done only when the work happened. A cancelled appointment or a no-show takes the Appt. tick away.
+  A check-in or a completed test drive without a booked appointment ticks both Appt. and Visit.
+- Add a step (it shows on every screen; a user ticks it on the lead page). Without `position` it comes just before Sold:
+  `INSERT INTO journey_steps (dealer_id, code, label) VALUES ('<dealer id>', 'deposit', 'Deposit');`
+- Rename: change `label`. Reorder: change `position`. The database refuses to delete a built-in step, change its code, or
+  delete a step that leads have reached.
+
+## Test drives and appointments
+
+- An appointment never makes a test drive. A booked test drive joins the open appointment of its day, or books one
+  (`appointments.is_from_test_drive`). Not when the customer is in the showroom today, or for a drive that is only recorded.
+- The appointment made with a drive moves and ends with it; one the user booked stays.
+- At check-out the booked drives of the visit are completed (`had_test_drive`) or cancelled. Sold cancels all of them.
+
 ## Opportunities board
 
-- `GET /opportunities`: open leads (open, working, nurture) of your locations as five columns: new (journey
-  `created`), contacted, appointment, visit (`visit` and `test_drive`), numbers. Query: `view` (`mine` by default,
-  `all` needs leads.viewAll, else 403), `owner`, `source`, `vehicle` (part of a name), `min_days`, `store_id`.
-  Returns `stages` (count per column, with the filters), `items` (cards, at most 1000) and `tabs` (`mine`, `all` or
+- `GET /opportunities`: open leads of your locations as one column per journey
+  step of the dealership (`visit` and `test_drive` share one; Sold has none). Query: `view` (`mine` by default,
+  `all` needs leads.viewAll, else 403), `owner`, `source_id`, `vehicle` (part of a name), `min_days`, `store_id`.
+  Returns `stages` (`stage`, `label`, `is_manual`, `count` per column, with the filters), `items` (cards, at most 1000) and `tabs` (`mine`, `all` or
   null without leads.viewAll, `lost`; no filters).
 - Cards are sorted: appointments by time, then overdue or missing next action, flagged (`is_hot`), longest in stage.
   `days_in_stage` comes from `leads.stage_changed_at`, set on every journey move. `quote_total` is null (quotes are
   made in the DMS).
-- `GET /opportunities/lost`: lost and junk leads, latest first (500 at most): `status_code` and `reason` (the text written
+- `GET /opportunities/lost`: `bought_elsewhere` and `junk_lead` leads, latest first (500 at most): `status_code` and `reason` (the text written
   when closing).
-- Moving a card is `PATCH /leads/:id` with `journey_stage`; Appt. Set needs an appointment (see Lead page).
+- A card moves when the work is done; only a column with `is_manual` takes one by hand (`journey_step`).
 - leads.viewAll is given to Owner, General Manager and Sales Manager.
 
 ## Import (leads, customers, inventory)
@@ -192,9 +223,9 @@ other devices.
 - `POST /imports/validate` (`type`, `file_id`, `mapping`): the same check with your mapping. `POST /imports` (+ `store_id`
   for leads when the user has more than one location) imports and returns `created`, `updated`, `skipped`, `failed`,
   `errors`. A used, unknown or other-type file: 422 LINK_EXPIRED.
-- Duplicates, in the database and in the file (the first row wins, later ones are skip):
+- Duplicates, in the database and in the file (the last row wins, earlier ones are skip; a saved record is updated and empty cells keep what is saved):
   - leads: same phone (last 10 digits) or email = same customer. With an open lead the row is an update (contact
-    details filled, notes pinned on that lead); otherwise a new lead for that customer. Unknown source: website.
+    details, source, purchase type, main vehicle and notes); otherwise a new lead for that customer. Unknown source: website.
   - customers: same phone or email updates the name and fills a missing phone or email.
   - inventory: stock number, then VIN, as the partner API. `model_trim` is split into model and trim; `location` is read
     but not used (one location per dealership).
